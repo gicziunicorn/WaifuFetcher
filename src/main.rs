@@ -107,7 +107,7 @@ fn try_main() -> Result<()> {
     // Variables
     let config_dir = config_local_dir()
         .or_else(home_dir)
-        .context("Failed to get the local config directory!")?;
+        .context("Failed to get the local config directory")?;
 
     //-- App configuration --
     // App icon

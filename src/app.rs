@@ -1,5 +1,6 @@
 #![warn(unused)]
 use anyhow::anyhow;
+use arboard::Clipboard;
 use bytes::Bytes;
 use iced::{
     Element, Subscription, Task, Vector,
@@ -12,6 +13,9 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 use waifu_api::fetcher::Fetcher;
+use waifu_api::sites::nekosbest::NekosBest;
+use waifu_api::sites::nekosmoe::NekosMoe;
+use waifu_api::sites::waifuim::WaifuIm;
 use std::{
     fs,
     path::PathBuf,
@@ -28,14 +32,14 @@ use crate::gui::view;
 
 
 /// An in-app notification
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Notification {
     pub message: String,
     pub ntype: NotificationType,
 }
 
 /// Possible notification types
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum NotificationType {
     Success,
     Error,
@@ -45,6 +49,8 @@ pub fn notify(msg: impl ToString) -> Message {
     return Message::Notify(msg.to_string());
 }
 
+
+
 /// Information about the fetched image
 #[derive(Debug, Clone)]
 pub struct FetchedImage {
@@ -53,6 +59,17 @@ pub struct FetchedImage {
     pub handle: Handle,
     pub format: ImageFormat,
 }
+
+
+
+/// Stored instances for the sites so their data isn't lost
+#[derive(Default)]
+pub struct StoredSites {
+    pub nekosmoe: Option<NekosMoe>,
+    pub nekosbest: Option<NekosBest>,
+    pub waifuim: Option<WaifuIm>,
+}
+
 
 
 // Holds values for the states of different elements inside the app.
@@ -68,10 +85,13 @@ pub struct States {
     pub disabled: bool,
     /// The time left until the next af, in ms
     pub next_auto_fetch: u64,
+    /// A toggle to reset the countdown subscriber
+    pub reset_af_countdown: bool,
+    pub ratelimit_reset: Option<u64>,
 }
 impl Default for States {
     fn default() -> Self {
-        let states = States {
+        States {
             disable_fetch: false,
             dropdown_open: false,
             settings_menu_focused: false,
@@ -80,10 +100,12 @@ impl Default for States {
             auto_fetch_int_input: String::new(),
             disabled: false,
             next_auto_fetch: 5000,
-        };
-        states
+            reset_af_countdown: false,
+            ratelimit_reset: None,
+        }
     }
 }
+
 
 
 // Holds values that can be changed by the user in the settings.
@@ -102,9 +124,13 @@ pub struct Settings {
     // fetching
     pub fetch_on_startup: bool,
     pub fetch_on_site_change: bool,
+
+    //-- Auto fetch --
     pub auto_fetch: bool,
     /// In ms
     pub auto_fetch_interval: u64,
+    /// If fetching should reset the auto fetch countdown
+    pub fetch_reset_af: bool,
 
     pub notification_len: u64,
 }
@@ -126,8 +152,10 @@ impl Default for Settings {
 
             fetch_on_startup: false,
             fetch_on_site_change: false,
+
             auto_fetch: false,
             auto_fetch_interval: 5000,
+            fetch_reset_af: true,
 
             notification_len: 3,
         }
@@ -135,10 +163,13 @@ impl Default for Settings {
 }
 
 
-#[derive(Debug)]
+
+// The most important datas that the app uses
 pub struct AppData {
     pub current_site: Option<Site>,
+    pub stored_sites: StoredSites,
     pub notifications: Vec<Notification>,
+    pub clipboard: Option<Clipboard>,
     pub sample_url: &'static str,
     pub file_url: &'static str,
     pub image: Option<FetchedImage>,
@@ -152,7 +183,9 @@ impl Default for AppData {
     fn default() -> Self {
         AppData {
             current_site: None,
+            stored_sites: StoredSites::default(),
             notifications: Vec::new(),
+            clipboard: None,
             sample_url: "",
             file_url: "",
             image: None,
@@ -166,7 +199,8 @@ impl Default for AppData {
 }
 
 
-#[derive(Debug)]
+
+/// The app
 pub struct App {
     pub fetcher: Fetcher,
     pub appdata: AppData,
@@ -269,25 +303,30 @@ impl App {
         let key_listener = iced::keyboard::listen()
                 .filter_map(|keyboard_event| {
                     match keyboard_event {
-                        KeyReleased { key, modified_key:_, physical_key:_, location:_, modifiers:_ } => {
-                            Some(Message::KeyPressed(key))
+                        KeyReleased { key, modified_key:_, physical_key:_, location:_, modifiers } => {
+                            Some(Message::KeyPressed(key, modifiers))
                         },
                         _ => None
                     }
                 });
 
-        let countdown = if self.appdata.settings.auto_fetch
+        let autofetch_countdown = if self.appdata.settings.auto_fetch
             && let Some(current_site) = self.appdata.settings.current_site
             && current_site != Sites::NekosBest {
                 iced::time::every(Duration::from_secs(1))
                     .with(current_site) // A random value that resets the subscription when the site changes
-                    .map(|_| Message::Tick)
+                    .with(self.appdata.settings.auto_fetch_interval)
+                    .with(self.appdata.states.reset_af_countdown)
+                    .map(|_| Message::AutofetchTick)
             } else {
                 Subscription::none()
             };
 
+        let tick = iced::time::every(Duration::from_millis(200))
+            .map(|_| Message::Tick);
+
         // Run multiple subscriptions at the same time
-        Subscription::batch([key_listener, countdown])
+        Subscription::batch([key_listener, autofetch_countdown, tick])
     }
 
     // pub fn theme(&self) -> Theme { Theme::TokyoNight }

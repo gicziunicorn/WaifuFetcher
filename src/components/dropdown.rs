@@ -71,7 +71,7 @@ where
             column![
                 row![
                     image(image_path).width(22).height(22),
-                    text(format!("{}", item.to_string()))
+                    text(format!("{}", item))
                 ].align_y(Alignment::Center).spacing(10).width(Length::Shrink),
             ].align_x(Alignment::Center).width(Length::Fill)
         )

@@ -1,13 +1,10 @@
 #![warn(unused)]
-use chrono::Local;
 use iced::{
     Alignment, Border, Element, Theme, Length::Fill,
     widget::{container, container::Style, row, text, Space},
 };
-use crate::{
-    app::AppData,
-    update::Message
-};
+
+use crate::{app::AppData,update::Message};
 
 
 pub fn bottom_bar(appdata: &AppData) -> Element<'_, Message> {
@@ -24,34 +21,35 @@ pub fn bottom_bar(appdata: &AppData) -> Element<'_, Message> {
             Space::new().width(20),
 
 
-            if let Some(site) = &appdata.current_site {
-                let rl_rst = site
-                    .get_ratelimit_reset()
-                    .map(|date| {
-                        date.with_timezone(&Local)
-                            .format("%Y-%m-%d %H:%M:%S")
-                            .to_string()
-                    })
-                    .unwrap_or(String::from("-"));
-
-                text(format!("Rate limit reset: {}", rl_rst)).size(14)
-            }
-            else { text("") },
+            text(format!("Rate limit reset: {}",
+                if let Some(seconds) = appdata.states.ratelimit_reset {
+                    if seconds >= 3600 {
+                        format!("{}:{:02}:{:02}", seconds / 3600, (seconds % 3600) / 60, seconds % 60)
+                    }
+                    else if seconds > 0 {
+                        format!("{}:{:02}", seconds / 60, seconds % 60)
+                    }
+                    else {
+                        "-".to_string()
+                    }
+                }
+                else { "-".to_string() },
+            )).size(14),
 
 
             Space::new().width(20),
 
 
-            if appdata.settings.auto_fetch && appdata.states.next_auto_fetch != 0 {
-                let remaining = (appdata.states.next_auto_fetch - 1000) / 1000;
-                let rem_min = remaining / 60;
-                let rem_secs = remaining % 60;
+            text(format!("Next fetch: {}",
+                if appdata.settings.auto_fetch && appdata.states.next_auto_fetch != 0 {
+                    let remaining = (appdata.states.next_auto_fetch - 1000) / 1000;
+                    let rem_min = remaining / 60;
+                    let rem_secs = remaining % 60;
 
-                let countdown = format!("Next fetch: {:02}:{:02}", rem_min, rem_secs);
-
-                text(countdown)
-            }
-            else { text("Next fetch: -") },
+                    format!("{:02}:{:02}", rem_min, rem_secs)
+                }
+                else { "-".to_string() },
+            )).size(14),
         ]
         .width(Fill)
         .align_y(Alignment::Center)

@@ -1,22 +1,18 @@
 #![warn(unused)]
 use anyhow::{Context, Result};
+use arboard::{Clipboard, ImageData};
 use bytes::Bytes;
 use iced::{
-    Task, Vector,
-    widget::image::Handle,
-    keyboard::{
-        Key::{self, Named as NamedKey, Character as CharacterKey},
-        key::Named as NamedKeys
-    }
+    Task, Vector, keyboard::{
+        Key::{self, Character as CharacterKey, Named as NamedKey}, Modifiers, key::Named as NamedKeys
+    }, widget::image::Handle
 };
 use image::guess_format;
 use tokio::time::sleep;
 use tracing::{debug, info};
 use waifu_api::{error::FetchResult, sites::Post};
 use std::{
-    fs,
-    path::PathBuf,
-    time::{Duration, Instant}
+    borrow::Cow, fs, path::PathBuf, time::{Duration, Instant}
 };
 use rfd::AsyncFileDialog;
 use waifu_api::sites::{Site, Sites};
@@ -39,7 +35,10 @@ pub enum Message {
     Notify(String),
     /// Delete old notifications
     NotificationEnd,
-    /// An event that fires on every second
+    /// An periodic event for the autofetch that fires on every second, relative to it's starting time
+    AutofetchTick,
+    /// An periodic event that fires on every 200ms to update values for the ui
+    /// or can be called to update the ui
     Tick,
     /// Let the user pick a folder
     PickFolder,
@@ -49,6 +48,8 @@ pub enum Message {
     FetchImage,
     /// Handle things after the image was fetched
     FetchedImage( Result<FetchedImage, String>, Site ),
+    /// Copy the image to the clipboard
+    CopyImage,
     /// Toggle the settings menu
     ToggleSettings,
     /// Save the current image
@@ -57,7 +58,7 @@ pub enum Message {
     /// Smaller interactions with interactable elements (inputs, togglers, etc...)
     Interaction(Interaction),
 
-    KeyPressed(Key),
+    KeyPressed(Key, Modifiers),
     SettingsMenuFocused(bool),
     SetViewerScale(f32),
     ChangeViewerScale(i8),
@@ -65,6 +66,7 @@ pub enum Message {
     ChangeImageOpacity(f32),
     SaveSettings,
 }
+
 
 #[derive(Debug, Clone)]
 pub enum Interaction {
@@ -109,8 +111,8 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             Task::none()
         },
-        // An event that fires on every second
-        Message::Tick => {
+        // An event for the autofetch that fires on every second, relative to it's starting time
+        Message::AutofetchTick => {
             // Check if the app should auto fetch and if the current site is supported
             if let Some(current_site) = appdata.settings.current_site
             && current_site == Sites::NekosBest {
@@ -125,6 +127,24 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             }
 
             appdata.states.next_auto_fetch = next;
+            Task::none()
+        },
+        // An periodic event that fires on every 200ms to update values for the ui
+        Message::Tick => {
+            appdata.states.ratelimit_reset = if let Some(site) = &appdata.current_site {
+                site.get_ratelimit_reset()
+                    .map(|date| {
+                        let remaining = date.saturating_duration_since(Instant::now());
+                        let seconds = if remaining.subsec_millis() >= 500 {
+                                remaining.as_secs() + 1
+                            } else {
+                                remaining.as_secs()
+                            };
+                        seconds
+                    })
+            }
+            else { None };
+
             Task::none()
         },
         // Let the user pick a folder
@@ -166,6 +186,11 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
 
                 let mut site = current_site.clone();
                 let fetcher = app.fetcher.clone();
+
+                if appdata.settings.auto_fetch && appdata.settings.fetch_reset_af {
+                    appdata.states.next_auto_fetch = appdata.settings.auto_fetch_interval;
+                    appdata.states.reset_af_countdown = !appdata.states.reset_af_countdown;
+                }
 
                 Task::perform(
                     async move {
@@ -237,6 +262,50 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             }
 
         }
+        Message::CopyImage => {
+            if let Some(clipboard) = &mut appdata.clipboard {
+                if let Some(image) = &appdata.image {
+                    // Load the image
+                    let result = image::load_from_memory_with_format(&image.bytes, image.format).context("Failed to decode image")
+                        .and_then(|image| {
+                            // Convert it to rgba and get the size
+                            let rgba = image.to_rgba8();
+                            let (width, height) = rgba.dimensions();
+
+                            clipboard.set_image(ImageData {
+                                width: width as usize,
+                                height: height as usize,
+                                bytes: Cow::Owned(rgba.into_raw()),
+                            })?;
+
+                            Ok(())
+                        });
+
+                    if let Err(err) = result {
+                        error!(&err);
+                        return Task::done(notify(err.to_string()));
+                    }
+
+                    return Task::done(notify("Copied image to clipboard!"));
+                }
+            }
+            else {
+                let clipboard = Clipboard::new().context("Failed to access the clipboard");
+                match clipboard {
+                    Ok(val) => {
+                        appdata.clipboard = Some(val);
+                        // Try again
+                        return Task::done(Message::CopyImage);
+                    },
+                    Err(err) => {
+                        error!(&err);
+                        return Task::done(notify(err.to_string()));
+                    }
+                }
+            }
+
+            Task::none()
+        },
         // Toggle the settings menu
         Message::ToggleSettings => {
             appdata.in_settings = !appdata.in_settings;
@@ -282,7 +351,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         }
 
         // Handle key presses
-        Message::KeyPressed(key) => {
+        Message::KeyPressed(key, mods) => {
             //debug!("Key pressed: {:?}", key);
             match key.as_ref() {
                 NamedKey(named) => {
@@ -297,12 +366,16 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     match char {
                         "+" => Task::done(Message::ChangeImageOpacity(0.1)),
                         "-" => Task::done(Message::ChangeImageOpacity(-0.1)),
+
+                        "c" if let Modifiers::CTRL = mods => Task::done(Message::CopyImage),
+                        "r" if let Modifiers::CTRL = mods => Task::done(Message::FetchImage),
                         _ => Task::none()
                     }
                 },
                 _ => Task::none()
             }
         }
+
         Message::SettingsMenuFocused(is_focused) => {
             appdata.states.settings_menu_focused = is_focused;
             Task::none()
@@ -348,11 +421,52 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                             appdata.states.dropdown_open = open_state;
                         }
                         DropdownAction::Select(chosen_value) => {
+                            if Some(chosen_value) == appdata.settings.current_site { return Task::none(); }
+
+                            let stored_sites = &mut appdata.stored_sites;
+
+                            if let Some(current_site) = appdata.current_site.clone() {
+                                // Store the previous site
+                                match current_site {
+                                    Site::NekosMoe(s) => stored_sites.nekosmoe = Some(s),
+                                    Site::NekosBest(s) => stored_sites.nekosbest = Some(s),
+                                    Site::WaifuIm(s) => stored_sites.waifuim = Some(s),
+                                };
+                            }
+
+                            // Get the new site and check if it has been stored
+                            let site = match chosen_value {
+                                Sites::NekosMoe => {
+                                    if let Some(s) = stored_sites.nekosmoe.clone() {
+                                        Site::NekosMoe(s)
+                                    } else {
+                                        // Create a new instance of the site
+                                        chosen_value.site(app.fetcher.clone())
+                                    }
+                                },
+                                Sites::NekosBest => {
+                                    if let Some(s) = stored_sites.nekosbest.clone() {
+                                        Site::NekosBest(s)
+                                    } else {
+                                        chosen_value.site(app.fetcher.clone())
+                                    }
+                                },
+                                Sites::WaifuIm => {
+                                    if let Some(s) = stored_sites.waifuim.clone() {
+                                        Site::WaifuIm(s)
+                                    } else {
+                                        chosen_value.site(app.fetcher.clone())
+                                    }
+                                },
+                            };
+
+                            // Update the site in settings
                             appdata.settings.current_site = Some(chosen_value);
-                            let site = chosen_value.site(app.fetcher.clone());
+                            // Update the site
                             appdata.current_site = Some(site);
                             appdata.states.dropdown_open = false;
-                            // reset the timer
+
+                            // Reset the timer
                             if chosen_value == Sites::NekosBest {
                                 appdata.states.next_auto_fetch = 0;
                             } else {
@@ -360,7 +474,8 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                             }
                         }
                     }
-                    Task::none()
+                    // Update the ui to make the switching look smoother
+                    Task::done(Message::Tick)
                 }
                 Interaction::ToggleAutoFetch(val) => {
                     // reset the timer
@@ -400,6 +515,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     let interval = parsed_input * 1000;
 
                     appdata.settings.auto_fetch_interval = interval;
+                    appdata.states.next_auto_fetch = interval;
 
                     Task::none()
                 }
