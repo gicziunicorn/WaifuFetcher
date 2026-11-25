@@ -4,7 +4,7 @@ use iced::{
     widget::{container, container::Style, row, text, Space},
 };
 
-use crate::{app::AppData,update::Message};
+use crate::{app::AppData, update::Message};
 
 
 pub fn bottom_bar(appdata: &AppData) -> Element<'_, Message> {
@@ -40,7 +40,7 @@ pub fn bottom_bar(appdata: &AppData) -> Element<'_, Message> {
             Space::new().width(20),
 
 
-            text(format!("Next fetch: {}",
+            text(format!("Next autofetch: {}",
                 if appdata.settings.auto_fetch && appdata.states.next_auto_fetch != 0 {
                     let remaining = (appdata.states.next_auto_fetch - 1000) / 1000;
                     let rem_min = remaining / 60;
@@ -49,6 +49,31 @@ pub fn bottom_bar(appdata: &AppData) -> Element<'_, Message> {
                     format!("{:02}:{:02}", rem_min, rem_secs)
                 }
                 else { "-".to_string() },
+            )).size(14),
+
+
+            Space::new().width(20),
+
+
+            text(format!("Mime type: {}",
+                if let Some(image) = &appdata.image {
+                    image.format.to_mime_type()
+                } else {
+                    "-"
+                }
+            )).size(14),
+
+
+            Space::new().width(20),
+
+
+            text(format!("Response time: {}",
+                if appdata.states.response_time > 0.0 {
+                    format!("{:.02}s", appdata.states.response_time)
+                } else {
+                    "-".to_string()
+                }
+
             )).size(14),
         ]
         .width(Fill)

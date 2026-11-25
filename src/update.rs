@@ -10,7 +10,7 @@ use iced::{
 use image::guess_format;
 use tokio::time::sleep;
 use tracing::{debug, info};
-use waifu_api::{error::FetchResult, sites::Post};
+use waifu_api::{error::FetchResult, sites::{Post, nekosbest::NekosbestImageCategories}};
 use std::{
     borrow::Cow, fs, path::PathBuf, time::{Duration, Instant}
 };
@@ -18,10 +18,7 @@ use rfd::AsyncFileDialog;
 use waifu_api::sites::{Site, Sites};
 
 use crate::{
-    error,
-    app::{App, FetchedImage, Notification, NotificationType, notify},
-    components::dropdown::DropdownAction,
-    update::Message::Notify,
+    app::{App, AppData, FetchedImage, Notification, NotificationType, notify}, components::dropdown::DropdownAction, error, update::Message::Notify,
 };
 
 
@@ -47,7 +44,7 @@ pub enum Message {
     /// Fetch an image
     FetchImage,
     /// Handle things after the image was fetched
-    FetchedImage( Result<FetchedImage, String>, Site ),
+    FetchedImage( Result<FetchedImage, String>, Site, f32 ),
     /// Copy the image to the clipboard
     CopyImage,
     /// Toggle the settings menu
@@ -71,9 +68,15 @@ pub enum Message {
 #[derive(Debug, Clone)]
 pub enum Interaction {
     SiteDropdown(DropdownAction<Sites>),
-    ToggleAutoFetch(bool),
+    NekosbestCategoryDd(DropdownAction<NekosbestImageCategories>),
+
+    ToggleAutoFetch,
     AutoFetchIntervalInput(String),
     AutoFetchIntervalSubmit,
+
+    ToggleFetchOnStartup,
+    ToogleFetchOnSiteChange,
+    ToogleRemoveImageOnFetch,
 }
 
 
@@ -180,12 +183,16 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::FetchImage => {
             if let Some(current_site) = &appdata.current_site {
                 appdata.states.disable_fetch = true;
+                if appdata.settings.remove_image_while_fetching {
+                    appdata.image = None;
+                }
 
                 // Measure the time of fetching
                 let timer = Instant::now();
 
                 let mut site = current_site.clone();
                 let fetcher = app.fetcher.clone();
+                let nekosbest_cat = appdata.settings.nekosbest_image_cat;
 
                 if appdata.settings.auto_fetch && appdata.settings.fetch_reset_af {
                     appdata.states.next_auto_fetch = appdata.settings.auto_fetch_interval;
@@ -195,9 +202,19 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 Task::perform(
                     async move {
                         // Fetch a post
-                        let res: FetchResult<Post> = site.get_random_posts(1).await
-                                                        .map(|mut posts| posts.remove(0))
-                                                        .map(Into::into);
+                        let res: FetchResult<Post> = match &mut site {
+                            Site::NekosBest(nekosbest) => {
+                                let post = nekosbest.get_random_posts_with_category(nekosbest_cat.into(), 1).await
+                                    .map(|mut res| res.results.remove(0))
+                                    .map(Into::into);
+                                post
+                            }
+                            _ => {
+                                site.get_random_posts(1).await
+                                    .map(|mut posts| posts.remove(0))
+                                    .map(Into::into)
+                            }
+                        };
 
                         // If the post was fetched, fetch an image, else return the error
                         let result: FetchResult<(Post, Bytes)> = match res {
@@ -208,11 +225,11 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                             Err(e) => Err(e),
                         };
 
-                        debug!("Got response in: {:.2}s", timer.elapsed().as_secs_f32());
+                        let res_time = timer.elapsed().as_secs_f32();
 
-                        (result, site) // return the site, since its fields could've been modified (like the ratelimits)
+                        (result, site, res_time) // return the site, since its fields could've been modified (like the ratelimits)
                     },
-                    |(result, site)| {
+                    |(result, site, res_time)| {
                         // Create an image handle and the dynamicimage from the bytes or get the error
                         let result = result.context("Failed to fetch image")
                             .and_then(|(post, bytes)| {
@@ -238,7 +255,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                         });
 
                         // Have to forward the site too, because self (appdata) can't be modified in this closure
-                        Message::FetchedImage(final_result, site)
+                        Message::FetchedImage(final_result, site, res_time)
                     }
                 )
             }
@@ -246,10 +263,11 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 Task::done( Message::Notify("No site selected".to_string()) )
             }
         }
-        Message::FetchedImage(result, site) => {
+        Message::FetchedImage(result, site, res_time) => {
             // The site could've been modified
             appdata.current_site = Some(site);
             appdata.states.disable_fetch = false;
+            appdata.states.response_time = res_time;
 
             match result {
                 Ok(fetched_image) => {
@@ -367,8 +385,8 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                         "+" => Task::done(Message::ChangeImageOpacity(0.1)),
                         "-" => Task::done(Message::ChangeImageOpacity(-0.1)),
 
-                        "c" if let Modifiers::CTRL = mods => Task::done(Message::CopyImage),
-                        "r" if let Modifiers::CTRL = mods => Task::done(Message::FetchImage),
+                        "c" if mods == Modifiers::CTRL => Task::done(Message::CopyImage),
+                        "r" if mods == Modifiers::CTRL => Task::done(Message::FetchImage),
                         _ => Task::none()
                     }
                 },
@@ -418,9 +436,12 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 Interaction::SiteDropdown(action) => {
                     match action {
                         DropdownAction::Toggle(open_state) => {
+                            close_every_dropdown(appdata);
                             appdata.states.dropdown_open = open_state;
+                            return Task::none();
                         }
                         DropdownAction::Select(chosen_value) => {
+                            appdata.states.dropdown_open = false;
                             if Some(chosen_value) == appdata.settings.current_site { return Task::none(); }
 
                             let stored_sites = &mut appdata.stored_sites;
@@ -464,7 +485,6 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                             appdata.settings.current_site = Some(chosen_value);
                             // Update the site
                             appdata.current_site = Some(site);
-                            appdata.states.dropdown_open = false;
 
                             // Reset the timer
                             if chosen_value == Sites::NekosBest {
@@ -472,12 +492,31 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                             } else {
                                 appdata.states.next_auto_fetch = appdata.settings.auto_fetch_interval;
                             }
+
+                            // Update the ui to make the switching look smoother
+                            return Task::batch([
+                                Task::done(Message::Tick),
+                                if appdata.settings.fetch_on_site_change {Task::done(Message::FetchImage)} else {Task::none()}
+                            ]);
                         }
                     }
-                    // Update the ui to make the switching look smoother
-                    Task::done(Message::Tick)
                 }
-                Interaction::ToggleAutoFetch(val) => {
+                Interaction::NekosbestCategoryDd(action) => {
+                    match action {
+                        DropdownAction::Toggle(open_state) => {
+                            close_every_dropdown(appdata);
+                            appdata.states.category_dropdown_open = open_state;
+                        }
+                        DropdownAction::Select(value) => {
+                            appdata.settings.nekosbest_image_cat = value;
+                            appdata.states.category_dropdown_open = false;
+                        }
+                    }
+
+                    Task::none()
+                }
+
+                Interaction::ToggleAutoFetch => {
                     // reset the timer
                     if let Some(current_site) = appdata.current_site.clone().map(|s| s.into_sites())
                     && current_site != Sites::NekosBest {
@@ -486,7 +525,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                         appdata.states.next_auto_fetch = 0;
                     }
 
-                    appdata.settings.auto_fetch = val;
+                    appdata.settings.auto_fetch = !appdata.settings.auto_fetch;
                     Task::none()
                 }
                 Interaction::AutoFetchIntervalInput(input) => {
@@ -519,7 +558,26 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
 
                     Task::none()
                 }
+
+                Interaction::ToggleFetchOnStartup => {
+                    appdata.settings.fetch_on_startup = !appdata.settings.fetch_on_startup;
+                    Task::none()
+                },
+                Interaction::ToogleFetchOnSiteChange => {
+                    appdata.settings.fetch_on_site_change = !appdata.settings.fetch_on_site_change;
+                    Task::none()
+                }
+                Interaction::ToogleRemoveImageOnFetch => {
+                    appdata.settings.remove_image_while_fetching = !appdata.settings.remove_image_while_fetching;
+                    Task::none()
+                }
             }
         }
     }
+}
+
+
+fn close_every_dropdown(appdata: &mut AppData) {
+    appdata.states.dropdown_open = false;
+    appdata.states.category_dropdown_open = false;
 }

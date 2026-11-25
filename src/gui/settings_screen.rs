@@ -1,6 +1,6 @@
 #![warn(unused)]
 use iced::{
-    Alignment, Border, Color, Element, Length::{self, Fill, Shrink}, Padding, Theme, gradient::Linear as LinearGradient, padding, theme::palette::{darken, deviate},
+    Alignment, Border, Color, Element, Length::{self, Fill, Fixed, Shrink}, Padding, Theme, gradient::Linear as LinearGradient, padding, theme::palette::{darken, deviate},
 };
 use iced::widget::{
     button, column, container, mouse_area, opaque, row, stack, text, toggler, text_input,
@@ -11,7 +11,7 @@ use iced::widget::{
     toggler::Style as TogglerStyle,
     toggler::Status as TogglerStatus,
 };
-use iced_fonts::bootstrap::{floppytwo_fill, foldertwo, x};
+use iced_fonts::bootstrap::{arrow_down, arrow_up, floppytwo_fill, foldertwo, x};
 
 use crate::{app::{Settings, States}, update::{Interaction, Message}};
 
@@ -199,8 +199,20 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
         let inactive_style = TogglerStyle {
             background: palette.background.weakest.color.into(),
             background_border_width: 1.5,
-            background_border_color: palette.background.strong.color.into(),
+            background_border_color: deviate(palette.background.strong.color.into(), 0.06),
             foreground: palette.background.strong.color.into(),
+            foreground_border_width: 0.0,
+            foreground_border_color: Color::WHITE,
+            text_color: None,
+            border_radius: None,
+            padding_ratio: 0.175,
+        };
+
+        let active_style = TogglerStyle {
+            background: palette.success.base.color.into(),
+            background_border_width: 1.5,
+            background_border_color: palette.background.strong.color.into(),
+            foreground: palette.background.weakest.color.into(),
             foreground_border_width: 0.0,
             foreground_border_color: Color::WHITE,
             text_color: None,
@@ -213,18 +225,6 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
             background_border_width: 1.5,
             background_border_color: palette.background.strong.color.into(),
             foreground: darken(palette.background.strong.color, 0.07).into(),
-            foreground_border_width: 0.0,
-            foreground_border_color: Color::WHITE,
-            text_color: None,
-            border_radius: None,
-            padding_ratio: 0.175,
-        };
-
-        let active_style = TogglerStyle {
-            background: palette.success.base.color.into(),
-            background_border_width: 1.5,
-            background_border_color: palette.background.weakest.color.into(),
-            foreground: palette.background.weakest.color.into(),
             foreground_border_width: 0.0,
             foreground_border_color: Color::WHITE,
             text_color: None,
@@ -326,6 +326,7 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
             })
         ]
         .spacing(20)
+        .padding(6)
         .align_y(Alignment::Center),
         // -----------------
 
@@ -340,31 +341,32 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
 
         Space::new().height(20),
 
-        // toggler(states.disabled)
-        //     .label("disabled")
-        //     .on_toggle(Message::Disable)
-        //     .style(default_toggler_style),
 
         // Set auto fetch
-        row![
-            text("Auto fetch").size(21),
-            toggler(settings.auto_fetch)
-                .size(24)
-                .on_toggle(|v| Message::Interaction(Interaction::ToggleAutoFetch(v)))
-                .style(default_toggler_style),
-        ]
-        .spacing(12)
-        .align_y(Alignment::Center),
+        mouse_area(
+            row![
+                text("Auto fetch").size(21),
+                toggler(settings.auto_fetch)
+                    .size(22)
+                    .on_toggle(|_| Message::None)
+                    .style(default_toggler_style),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .width(Shrink)
+            .height(Shrink)
+            .padding(6)
+        )
+        .on_release(Message::Interaction(Interaction::ToggleAutoFetch)),
         // -----------------
 
-        Space::new().height(2),
         // Description
         column![
             text("Automatically fetch images from the selected site at set intervals.").size(14)
                 .style(description_text_style),
             text("Nekos.best doesn't support this feature.").size(14)
                 .style(description_text_style),
-        ].padding(padding::left(10)),
+        ].padding(padding::left(18)),
 
 
         Space::new().height(16),
@@ -378,7 +380,8 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
                     let color = theme.extended_palette().background.weaker.text.scale_alpha(0.7);
                     TextStyle { color: Some(color) }
                 }),
-        ].spacing(8),
+        ].spacing(8)
+        .padding(6),
 
         Space::new().height(6),
 
@@ -390,9 +393,322 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
                 .on_input(|val| Message::Interaction(Interaction::AutoFetchIntervalInput(val)))
                 .on_submit(Message::Interaction(Interaction::AutoFetchIntervalSubmit)),
             text("s").size(18),
-        ]
+        ] // change interval
+        .padding(6)
         .align_y(Alignment::Center),
         // -----------------
+
+
+        Space::new().height(30),
+
+
+        // Set fetch on startup
+        mouse_area(
+            row![
+                text("Fetch on startup").size(20),
+                toggler(settings.fetch_on_startup)
+                    .size(22)
+                    .on_toggle(|_| Message::None)
+                    .style(default_toggler_style),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .width(Shrink)
+            .height(Shrink)
+            .padding(6),
+        )
+        .on_release(Message::Interaction(Interaction::ToggleFetchOnStartup)),
+        // -----------------
+
+
+        Space::new().height(10),
+
+
+        // Set fetch when site changes
+        mouse_area(
+            row![
+                text("Fetch when site changes").size(20),
+                toggler(settings.fetch_on_site_change)
+                    .size(22)
+                    .on_toggle(|_| Message::None)
+                    .style(default_toggler_style),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .width(Shrink)
+            .height(Shrink)
+            .padding(6),
+        )
+        .on_release(Message::Interaction(Interaction::ToogleFetchOnSiteChange)),
+        // -----------------
+
+
+        Space::new().height(10),
+
+
+        // Set remove image while fetching
+        mouse_area(
+            row![
+                text("Remove image on fetch").size(20),
+                toggler(settings.remove_image_while_fetching)
+                    .size(22)
+                    .on_toggle(|_| Message::None)
+                    .style(default_toggler_style),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .width(Shrink)
+            .height(Shrink)
+            .padding(6),
+        )
+        .on_release(Message::Interaction(Interaction::ToogleRemoveImageOnFetch)),
+
+        // description
+        column![
+            text("Delete the current image from memory before getting the response when fetching.").size(14)
+                .style(description_text_style),
+        ].padding(padding::left(18)),
+        // -----------------
+
+
+        Space::new().height(50),
+
+
+        // -- Shortcuts ---
+        stack!(
+            container(
+                container("").height(2).width(Fill)
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+                        let gradient = LinearGradient::new(90)
+                            .add_stop(0.0, Color::TRANSPARENT)
+                            .add_stop(0.25, palette.background.strong.color)
+                            .add_stop(0.75, palette.background.strong.color)
+                            .add_stop(1.0, Color::TRANSPARENT);
+
+                        container::Style {
+                            background: Some(gradient.into()),
+                            ..Default::default()
+                        }
+                    })
+            )
+            .center_y(Fixed(50.0))
+            .center_x(Fill),
+
+            container(
+                container( text("Shortcuts").size(24) )
+                    .padding(8)
+                    .center_y(Fixed(50.0))
+                    .center_x(Shrink)
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle {
+                            background: Some(palette.background.weaker.color.into()),
+                            ..Default::default()
+                        }
+                    }),
+            )
+            .center_y(Fixed(50.0))
+            .center_x(Fill),
+        )
+        .height(50).width(Fill),
+
+        column![
+            // F1
+            row![
+                container(text("F1").width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                    .center_x(Fixed(30.0))
+                    .center_y(Fixed(30.0))
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle::default()
+                            .background(deviate(palette.background.weaker.color, 0.07))
+                            .border(Border {
+                                color: deviate(palette.background.strong.color, 0.07),
+                                width: 2.0,
+                                radius: 8.into(),
+                            })
+                    }),
+
+                text("-").size(18),
+                text("open/close settings menu").size(16)
+            ]
+            .spacing(10).align_y(Alignment::Center),
+
+            // up arrow
+            row![
+                container(arrow_up().width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                    .center_x(Fixed(30.0))
+                    .center_y(Fixed(30.0))
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle::default()
+                            .background(deviate(palette.background.weaker.color, 0.07))
+                            .border(Border {
+                                color: deviate(palette.background.strong.color, 0.07),
+                                width: 2.0,
+                                radius: 8.into(),
+                            })
+                    }),
+
+                text("-").size(18),
+                text("zoom in on image").size(16)
+            ]
+            .spacing(10).align_y(Alignment::Center),
+
+            // down arrow
+            row![
+                container(arrow_down().width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                    .center_x(Fixed(30.0))
+                    .center_y(Fixed(30.0))
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle::default()
+                            .background(deviate(palette.background.weaker.color, 0.07))
+                            .border(Border {
+                                color: deviate(palette.background.strong.color, 0.07),
+                                width: 2.0,
+                                radius: 8.into(),
+                            })
+                    }),
+
+                text("-").size(18),
+                text("zoom out on image").size(16)
+            ]
+            .spacing(10).align_y(Alignment::Center),
+
+            // "+"
+            row![
+                container(text("+").width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                    .center_x(Fixed(30.0))
+                    .center_y(Fixed(30.0))
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle::default()
+                            .background(deviate(palette.background.weaker.color, 0.07))
+                            .border(Border {
+                                color: deviate(palette.background.strong.color, 0.07),
+                                width: 2.0,
+                                radius: 8.into(),
+                            })
+                    }),
+
+                text("-").size(18),
+                text("increase image opacity").size(16)
+            ]
+            .spacing(10).align_y(Alignment::Center),
+
+            // "-"
+            row![
+                container(text("-").width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                    .center_x(Fixed(30.0))
+                    .center_y(Fixed(30.0))
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle::default()
+                            .background(deviate(palette.background.weaker.color, 0.07))
+                            .border(Border {
+                                color: deviate(palette.background.strong.color, 0.07),
+                                width: 2.0,
+                                radius: 8.into(),
+                            })
+                    }),
+
+                text("-").size(18),
+                text("decrease image opacity").size(16)
+            ]
+            .spacing(10).align_y(Alignment::Center),
+
+            Space::new().height(6),
+
+            // CTRL + C
+            row![
+                row![
+                    container(text("CTRL").width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                        .center_x(Fixed(45.0))
+                        .center_y(Fixed(30.0))
+                        .style(|theme: &Theme| {
+                            let palette = theme.extended_palette();
+
+                            ContainerStyle::default()
+                                .background(deviate(palette.background.weaker.color, 0.07))
+                                .border(Border {
+                                    color: deviate(palette.background.strong.color, 0.07),
+                                    width: 2.0,
+                                    radius: 8.into(),
+                                })
+                        }),
+                    text("+").size(16),
+                    container(text("C").width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                        .center_x(Fixed(30.0))
+                        .center_y(Fixed(30.0))
+                        .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle::default()
+                            .background(deviate(palette.background.weaker.color, 0.07))
+                            .border(Border {
+                                color: deviate(palette.background.strong.color, 0.07),
+                                width: 2.0,
+                                radius: 8.into(),
+                            })
+                    }),
+                ]
+                .spacing(4).align_y(Alignment::Center),
+
+                text("-").size(18),
+                text("copy current image to clipboard").size(16)
+            ]
+            .spacing(10).align_y(Alignment::Center),
+
+            // CTRL + R
+            row![
+                row![
+                    container(text("CTRL").width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                        .center_x(Fixed(45.0))
+                        .center_y(Fixed(30.0))
+                        .style(|theme: &Theme| {
+                            let palette = theme.extended_palette();
+
+                            ContainerStyle::default()
+                                .background(deviate(palette.background.weaker.color, 0.07))
+                                .border(Border {
+                                    color: deviate(palette.background.strong.color, 0.07),
+                                    width: 2.0,
+                                    radius: 8.into(),
+                                })
+                        }),
+                    text("+").size(16),
+                    container(text("R").width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                        .center_x(Fixed(30.0))
+                        .center_y(Fixed(30.0))
+                        .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle::default()
+                            .background(deviate(palette.background.weaker.color, 0.07))
+                            .border(Border {
+                                color: deviate(palette.background.strong.color, 0.07),
+                                width: 2.0,
+                                radius: 8.into(),
+                            })
+                    }),
+                ]
+                .spacing(4).align_y(Alignment::Center),
+
+                text("-").size(18),
+                text("fetch a new image").size(16)
+            ]
+            .spacing(10).align_y(Alignment::Center),
+        ]
+        .spacing(8)
+        .padding(30),
 
     ].into()
 }

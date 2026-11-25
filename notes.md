@@ -13,36 +13,36 @@ features:
  - keybind subscription function
  - timer for fetching
 
- - the code is unoptimized and error handling will be reworked
-
 
 To fix:
- - first fetch takes longer
- - config should delete unused values on loading
- - move the full State out of the image viewer, so it won't cause bugs on rerender
+ - first fetch takes longer (or not?)
  - app is for sure not responsive
  - do something with floats (before saving to file)   0.3999999999999999999 haha
- - could use anyhow ig (though I don't see it as important) (now I do)
- - show local images
- - disable the fetching button if a fetch is already in progress
+ - rename config to settings
 
  - notify saving settings
- - better input field style
- - save images with different names
+ - put notifications everywhere
+ - save images with names typed by the user
 
- - better notifications on error (see update.rs:192)
+ - better notifications on error (see update.rs:244)
 
 
 Ideas:
+ - show local images
  - see which website api is online
  - log level option in config
- - reverse dns lookup at the start
- - group toggle action in Message
+ - reverse dns lookup at the start (don't think it's needed)
+ - group toggle actions in Message (kinda done? -> Interaction)
  - make websites openable in a browser
- - document shortcut
+ - document shortcuts
+ - add "ask before saving" option to the image save folder
+ - add site on startup
 
 
 Sites:
- - Nekos.best
+ - Nekos.best <-<<
  - Danbooru
- - Waifu.im
+ - Waifu.im <-<<
+ - Scrollx
+ - e621
+ - pic.re

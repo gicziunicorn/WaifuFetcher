@@ -15,7 +15,7 @@ use crate::{
 
 pub fn main_screen(appdata: &AppData) -> Element<'_, Message> {
     column!(
-        navbar(&appdata.current_site, appdata.states.dropdown_open, appdata.states.disable_fetch),
+        navbar(appdata),
         picture_displayer(appdata),
         bottom_bar(appdata),
     )
@@ -37,13 +37,13 @@ pub fn picture_displayer(appdata: &AppData) -> Element<'_, Message> {
         );
 
         container(image_viewer).center_x(Fill).center_y(Fill).into()
-    } else if appdata.current_site.is_some() {
-        container(text("Fetch an image!").size(24))
+    } else if appdata.current_site.is_none() {
+        container(text("Select a site!").size(24))
             .center_x(Fill)
             .center_y(Fill)
             .into()
     } else {
-        container(text("Select a site!").size(24))
+        container(text("").size(24))
             .center_x(Fill)
             .center_y(Fill)
             .into()

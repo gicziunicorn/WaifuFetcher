@@ -1,12 +1,15 @@
-#![warn(unused)]
+#![allow(unused)]
+use serde_json::error::Category;
 use strum::IntoEnumIterator;
-use iced::Length::Fill;
+use iced::Length::{self, Fill, Shrink};
 use iced::{
     Alignment, Border, Color, Element, Theme,
     widget::{ Space, button, row, text, container, container::Style }
 };
+use waifu_api::sites::nekosbest::NekosbestImageCategories;
 use waifu_api::sites::{Site, Sites};
 
+use crate::app::AppData;
 use crate::{
     APP_NAME,
     components::dropdown::image_dropdown,
@@ -14,49 +17,94 @@ use crate::{
 };
 
 
-pub fn navbar(current_site: &Option<Site>, dropdown_open: bool, disable_fetch: bool) -> Element<'_, Message> {
+pub fn navbar(appdata: &AppData) -> Element<'_, Message> {
     container(
         row![
-            Space::new().width(20),
-            button( text("Fetch").color(Color::WHITE) )
-                .on_press_maybe(match disable_fetch {
-                    false => Some(Message::FetchImage),
-                    true => None,
-                })
-                .style(|theme: &Theme, status| {
-                    let palette = theme.extended_palette();
-                    match status {
-                        button::Status::Active => { button::Style::default().with_background(palette.background.stronger.color) }
-                        _ => button::Style::default().with_background(palette.background.strong.color),
-                    }
-                }),
-            Space::new().width(20),
-            button( text("Save image").color(Color::WHITE) )
-                .on_press(Message::SaveImage)
-                .style(|theme: &Theme, status| {
-                    let palette = theme.extended_palette();
-                    match status {
-                        button::Status::Active => { button::Style::default().with_background(palette.background.stronger.color) }
-                        _ => button::Style::default().with_background(palette.background.strong.color),
-                    }
-                }),
-            Space::new().width(20),
-            Space::new().width(Fill),
-            text(APP_NAME).color(Color::WHITE).size(26),
-            Space::new().width(Fill),
-            image_dropdown(
-                Sites::iter().collect(),
-                current_site.clone().map(Into::into),
-                dropdown_open,
-                |val| Message::Interaction(Interaction::SiteDropdown(val)),
-                "Select a site"
-            ),
-            Space::new().width(10),
-            button( text("Settings").color(Color::WHITE) )
-                .on_press(Message::ToggleSettings),
-            Space::new().width(20),
+            // Left side
+            row![
+                Space::new().width(20),
+                button( text("Fetch").color(Color::WHITE) )
+                    .on_press_maybe(match appdata.states.disable_fetch {
+                        false => Some(Message::FetchImage),
+                        true => None,
+                    })
+                    .style(|theme: &Theme, status| {
+                        let palette = theme.extended_palette();
+                        match status {
+                            button::Status::Active => { button::Style::default().with_background(palette.background.stronger.color) }
+                            _ => button::Style::default().with_background(palette.background.strong.color),
+                        }
+                    }),
+                Space::new().width(20),
+                button( text("Save image").color(Color::WHITE) )
+                    .on_press_maybe(if appdata.image.is_some() { Some(Message::SaveImage) } else { None })
+                    .style(|theme: &Theme, status| {
+                        let palette = theme.extended_palette();
+                        match status {
+                            button::Status::Active => { button::Style::default().with_background(palette.background.stronger.color) }
+                            _ => button::Style::default().with_background(palette.background.strong.color),
+                        }
+                    }),
+
+                if appdata.settings.current_site == Some(Sites::NekosBest) {
+                    Some(row![
+                        Space::new().width(20),
+                        text("Category:"),
+                        Space::new().width(6),
+                        image_dropdown(
+                            NekosbestImageCategories::iter().collect(),
+                            Some(appdata.settings.nekosbest_image_cat.clone()),
+                            appdata.states.category_dropdown_open,
+                            |val| Message::Interaction(Interaction::NekosbestCategoryDd(val)),
+                            "Select a category",
+                            "",
+                            |item: &NekosbestImageCategories| item.to_string(),
+                            100.0,
+                        ),
+                    ]
+                    .height(Fill).align_y(Alignment::Center))
+                } else {
+                    None
+                },
+            ]
+            .height(Shrink)
+            .width(Length::FillPortion(1))
+            .align_y(Alignment::Center),
+
+            // Middle
+            row![
+                Space::new().width(Fill),
+                text(APP_NAME).color(Color::WHITE).size(26),
+                Space::new().width(Fill),
+            ]
+            .height(Shrink)
+            .width(Length::FillPortion(1))
+            .align_y(Alignment::Center),
+
+            // Right side
+            row![
+                Space::new().width(Fill),
+                image_dropdown(
+                    Sites::iter().collect(),
+                    appdata.current_site.clone().map(Into::into),
+                    appdata.states.dropdown_open,
+                    |val| Message::Interaction(Interaction::SiteDropdown(val)),
+                    "Select a site",
+                    "./assets",
+                    |item: &Sites| item.name().to_string(),
+                    140.0,
+                ),
+                Space::new().width(10),
+                button( text("Settings").color(Color::WHITE) )
+                    .on_press(Message::ToggleSettings),
+                Space::new().width(20),
+            ]
+            .height(Shrink)
+            .width(Length::FillPortion(1))
+            .align_y(Alignment::Center),
         ]
         .width(Fill)
+        .height(Length::Shrink)
         .align_y(Alignment::Center)
     )
     .width(Fill)

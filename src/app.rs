@@ -13,7 +13,7 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 use waifu_api::fetcher::Fetcher;
-use waifu_api::sites::nekosbest::NekosBest;
+use waifu_api::sites::nekosbest::{NekosBest, NekosbestImageCategories};
 use waifu_api::sites::nekosmoe::NekosMoe;
 use waifu_api::sites::waifuim::WaifuIm;
 use std::{
@@ -88,6 +88,10 @@ pub struct States {
     /// A toggle to reset the countdown subscriber
     pub reset_af_countdown: bool,
     pub ratelimit_reset: Option<u64>,
+
+    pub category_dropdown_open: bool,
+
+    pub response_time: f32,
 }
 impl Default for States {
     fn default() -> Self {
@@ -102,6 +106,10 @@ impl Default for States {
             next_auto_fetch: 5000,
             reset_af_countdown: false,
             ratelimit_reset: None,
+
+            category_dropdown_open: false,
+
+            response_time: 0.0,
         }
     }
 }
@@ -124,6 +132,7 @@ pub struct Settings {
     // fetching
     pub fetch_on_startup: bool,
     pub fetch_on_site_change: bool,
+    pub remove_image_while_fetching: bool,
 
     //-- Auto fetch --
     pub auto_fetch: bool,
@@ -133,6 +142,9 @@ pub struct Settings {
     pub fetch_reset_af: bool,
 
     pub notification_len: u64,
+
+    //-- Site settings --
+    pub nekosbest_image_cat: NekosbestImageCategories,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -152,12 +164,15 @@ impl Default for Settings {
 
             fetch_on_startup: false,
             fetch_on_site_change: false,
+            remove_image_while_fetching: true,
 
             auto_fetch: false,
             auto_fetch_interval: 5000,
             fetch_reset_af: true,
 
             notification_len: 3,
+
+            nekosbest_image_cat: NekosbestImageCategories::Waifu
         }
     }
 }

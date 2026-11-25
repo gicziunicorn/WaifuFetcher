@@ -1,6 +1,8 @@
+use std::path::PathBuf;
+
 use iced::widget::container::Style;
 use iced::widget::{Scrollable, button, column, container, image, row, text};
-use iced::{Alignment, Border, Color, Element, Length, Theme};
+use iced::{Alignment, Border, Color, Length, Renderer, Theme};
 use iced_aw::widget::drop_down::DropDown;
 
 
@@ -20,27 +22,41 @@ pub fn image_dropdown<'a, Message, I>(
     is_open: bool,
     callback: impl Fn(DropdownAction<I>) -> Message + 'a,
     placeholder: &'a str,
-) -> Element<'a, Message>
+    image_folder: impl Into<PathBuf>,
+    item_naming: impl Fn(&I) -> String,
+    width: f32,
+) -> DropDown<'a, Message, Theme, Renderer>
 where
     I: Clone + PartialEq + 'static + std::fmt::Display,
     Message: Clone + 'a,
 {
+    let image_folder = image_folder.into();
+
     // get the current value
     let current_item = selected_value.and_then(|val| items.iter().find(|i| *i == &val));
 
     // the button & its content that triggers the dropdown
     let trigger_content = match current_item {
-        Some(item) => column![
-            row![
-                image( format!("assets/{}.ico", item.to_string().to_lowercase()) ).width(22).height(22),
-                text( format!("{}", item.to_string()) )
-            ].align_y(Alignment::Center).spacing(10).width(Length::Shrink),
-        ].align_x(Alignment::Center).width(Length::Fill),
+        Some(item) => {
+            let image = if !image_folder.is_empty() {
+                let image_path = image_folder.join(format!("{}.png", item.to_string().to_lowercase()));
+                Some(image(image_path).width(22).height(22))
+            } else {
+                None
+            };
+
+            column![
+                row![
+                    image,
+                    text(item_naming(item))
+                ].align_y(Alignment::Center).spacing(10).width(Length::Shrink),
+            ].align_x(Alignment::Center).width(Length::Fill)
+        },
         None => column![text(placeholder)].align_x(Alignment::Center),
     };
 
     let trigger_button = button(trigger_content)
-        .width(Length::Fixed(140.0))
+        .width(Length::Fixed(width))
         .style(|theme: &Theme, status| {
             let palette = theme.extended_palette();
             let bg_color = match status {
@@ -62,21 +78,27 @@ where
         .on_press(callback(DropdownAction::Toggle(!is_open)));
 
     // the dropdown menu content
-    let mut menu_column = column![].width(Length::Fill);
+    let mut menu_column = column![].width(Length::Fixed(width));
 
     for item in &items {
-        let image_path = format!("assets/{}.ico", item.to_string().to_lowercase());
+        let image = if !image_folder.is_empty() {
+            let image_path = image_folder.join(format!("{}.png", item.to_string().to_lowercase()));
+            Some(image(image_path).width(22).height(22))
+        } else {
+            None
+        };
+        let is_image = image.is_some();
 
         let option_btn = button(
             column![
                 row![
-                    image(image_path).width(22).height(22),
-                    text(format!("{}", item))
+                    image,
+                    text(item_naming(item))
                 ].align_y(Alignment::Center).spacing(10).width(Length::Shrink),
-            ].align_x(Alignment::Center).width(Length::Fill)
+            ].align_x(if is_image {Alignment::Start} else {Alignment::Center}).width(Length::Fill)
         )
         .width(Length::Fill)
-        .padding([5, 10])
+        .padding([6, 10])
         .style(|theme: &Theme, status| {
             let palette = theme.extended_palette();
             let bg_color = match status {
@@ -102,7 +124,8 @@ where
 
     let menu_content = container( Scrollable::new(menu_column) )
     .max_height(250)
-    .width(Length::Fixed(120.0))
+    .width(Length::Shrink)
+    .padding(0)
     .style(|theme: &Theme| {
         let palette = theme.extended_palette();
         Style {
@@ -117,5 +140,5 @@ where
         }
     });
 
-    DropDown::new(trigger_button, menu_content, is_open).into()
+    DropDown::new(trigger_button, menu_content, is_open)
 }
