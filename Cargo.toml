@@ -7,13 +7,13 @@
 # codegen-backend = "cranelift"
 
 [package]
-name = "WaifuFetcher"
+name = "waifufetcher"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-waifu-api = { path = "/home/dani/Documents/code/Waifu-API-rs" }
+waifu-api = { git = "https://github.com/gicziunicorn/Waifu-API-rs" }
 bytes = "1.12.1"
 dirs = "7.0.0"
 iced = { version = "0.14.0", features = ["image", "tokio", "advanced"] }
@@ -38,4 +38,5 @@ chrono = "0.4.45"
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 
 
+# waifu-api = { path = "/home/dani/Documents/code/Waifu-API-rs" }
 # rfd = { version = "0.17.2", default-features = false, features = ["gtk3"] }
