@@ -1,8 +1,7 @@
-use std::path::PathBuf;
-
 use iced::widget::container::Style;
+use iced::widget::image::Handle;
 use iced::widget::{Scrollable, button, column, container, image, row, text};
-use iced::{Alignment, Border, Color, Length, Renderer, Theme};
+use iced::{Alignment, Border, Color, Element, Length, Renderer, Theme};
 use iced_aw::widget::drop_down::DropDown;
 
 
@@ -15,6 +14,8 @@ pub enum DropdownAction<T> {
     Select(T),
 }
 
+
+
 /// Dropdown with images for each element
 pub fn image_dropdown<'a, Message, I>(
     items: Vec<I>,
@@ -22,7 +23,8 @@ pub fn image_dropdown<'a, Message, I>(
     is_open: bool,
     callback: impl Fn(DropdownAction<I>) -> Message + 'a,
     placeholder: &'a str,
-    image_folder: impl Into<PathBuf>,
+    // Return the image bytes, or nothing if the images should be disabled
+    images: Vec<Handle>,
     item_naming: impl Fn(&I) -> String,
     width: f32,
 ) -> DropDown<'a, Message, Theme, Renderer>
@@ -30,20 +32,17 @@ where
     I: Clone + PartialEq + 'static + std::fmt::Display,
     Message: Clone + 'a,
 {
-    let image_folder = image_folder.into();
-
     // get the current value
-    let current_item = selected_value.and_then(|val| items.iter().find(|i| *i == &val));
+    let current_item = selected_value.as_ref()
+        .and_then(|val| items.iter().find(|item| *item == val));
 
     // the button & its content that triggers the dropdown
     let trigger_content = match current_item {
         Some(item) => {
-            let image = if !image_folder.is_empty() {
-                let image_path = image_folder.join(format!("{}.png", item.to_string().to_lowercase()));
-                Some(image(image_path).width(22).height(22))
-            } else {
-                None
-            };
+            // let image = image_getter(item).and_then(|bytes| {
+            //     Some(image(Handle::from_bytes(bytes.clone())).width(22).height(22))
+            // });
+            let image: Option<Element<_>> = None;
 
             column![
                 row![
@@ -80,20 +79,18 @@ where
     // the dropdown menu content
     let mut menu_column = column![].width(Length::Fixed(width));
 
+    let mut images = images.iter();
     for item in &items {
-        let image = if !image_folder.is_empty() {
-            let image_path = image_folder.join(format!("{}.png", item.to_string().to_lowercase()));
-            Some(image(image_path).width(22).height(22))
-        } else {
-            None
-        };
+        let image = images.next().and_then(|handle| {
+            Some(image(handle).width(22).height(22))
+        });
         let is_image = image.is_some();
 
         let option_btn = button(
             column![
                 row![
                     image,
-                    text(item_naming(item))
+                    text(item_naming(&item))
                 ].align_y(Alignment::Center).spacing(10).width(Length::Shrink),
             ].align_x(if is_image {Alignment::Start} else {Alignment::Center}).width(Length::Fill)
         )

@@ -128,6 +128,7 @@ fn try_main() -> Result<()> {
     .window(window::Settings {
         icon: appicon,
         position: window::Position::Centered,
+        size: iced::Size::new(1210.0, 864.0),
         ..Default::default()
     })
     // Add fonts

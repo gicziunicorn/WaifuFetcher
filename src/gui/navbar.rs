@@ -6,7 +6,9 @@ use iced::{
     Alignment, Border, Color, Element, Theme,
     widget::{ Space, button, row, text, container, container::Style }
 };
-use waifu_api::sites::nekosbest::NekosbestImageCategories;
+use waifu_api::sites::nekosbest::{NEKOSBEST_ICON, NekosbestImageCategories};
+use waifu_api::sites::nekosmoe::NEKOSMOE_ICON;
+use waifu_api::sites::waifuim::WAIFUIM_ICON;
 use waifu_api::sites::{Site, Sites};
 
 use crate::app::AppData;
@@ -57,7 +59,7 @@ pub fn navbar(appdata: &AppData) -> Element<'_, Message> {
                             appdata.states.category_dropdown_open,
                             |val| Message::Interaction(Interaction::NekosbestCategoryDd(val)),
                             "Select a category",
-                            "",
+                            vec![],
                             |item: &NekosbestImageCategories| item.to_string(),
                             100.0,
                         ),
@@ -90,7 +92,8 @@ pub fn navbar(appdata: &AppData) -> Element<'_, Message> {
                     appdata.states.dropdown_open,
                     |val| Message::Interaction(Interaction::SiteDropdown(val)),
                     "Select a site",
-                    "./assets",
+                    appdata.images_for_dd.clone(),
+                    // |item: &Sites| Some(item.icon().to_vec()),
                     |item: &Sites| item.name().to_string(),
                     140.0,
                 ),

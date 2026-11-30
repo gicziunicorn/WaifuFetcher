@@ -13,9 +13,9 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 use waifu_api::fetcher::Fetcher;
-use waifu_api::sites::nekosbest::{NekosBest, NekosbestImageCategories};
-use waifu_api::sites::nekosmoe::NekosMoe;
-use waifu_api::sites::waifuim::WaifuIm;
+use waifu_api::sites::nekosbest::{NEKOSBEST_ICON, NekosBest, NekosbestImageCategories};
+use waifu_api::sites::nekosmoe::{NEKOSMOE_ICON, NekosMoe};
+use waifu_api::sites::waifuim::{WAIFUIM_ICON, WaifuIm};
 use std::{
     fs,
     path::PathBuf,
@@ -193,6 +193,8 @@ pub struct AppData {
     pub settings: Settings,
     pub states: States,
     pub in_settings: bool,
+
+    pub images_for_dd: Vec<Handle>
 }
 impl Default for AppData {
     fn default() -> Self {
@@ -209,6 +211,12 @@ impl Default for AppData {
             settings: Settings::default(),
             states: States::default(),
             in_settings: false,
+
+            images_for_dd: vec![
+                Handle::from_bytes(Bytes::from_static(NEKOSMOE_ICON)),
+                Handle::from_bytes(Bytes::from_static(NEKOSBEST_ICON)),
+                Handle::from_bytes(Bytes::from_static(WAIFUIM_ICON)),
+            ]
         }
     }
 }
@@ -276,8 +284,7 @@ impl App {
             Settings::default()
         };
 
-        let starting_site = settings.current_site
-            .map(|s| s.site(fetcher.clone()));
+        let starting_site = settings.current_site.map(|s| s.site(fetcher.clone()));
 
         // Decide the startup task (whether to fetch or not)
         let startup_task = match settings.fetch_on_startup {
