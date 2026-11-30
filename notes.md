@@ -1,4 +1,4 @@
-need a new name...
+name ideas: WaifuFetcher, WaifuFetchr, waifudl
 
 features:
  - nekos.moe fetch
@@ -21,10 +21,11 @@ To fix:
  - rename config to settings
 
  - notify saving settings
- - put notifications everywhere
+ - put notifications everywhere !!
  - save images with names typed by the user
 
  - better notifications on error (see update.rs:244)
+ - more settings
 
 
 Ideas:
@@ -36,13 +37,18 @@ Ideas:
  - make websites openable in a browser
  - document shortcuts
  - add "ask before saving" option to the image save folder
- - add site on startup
+ - add default site on startup
+ - store the last n image ids and site names (or maybe the links for the images)
+ - reset ratelimit when the countdown end => the library should have a default_ratelimit filed
+
+ - make a cli tool
 
 
 Sites:
  - Nekos.best <-<<
  - Danbooru
  - Waifu.im <-<<
- - Scrollx
  - e621
  - pic.re
+
+ - Scrollx
