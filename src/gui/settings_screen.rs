@@ -1,6 +1,6 @@
 #![warn(unused)]
 use iced::{
-    Alignment, Border, Color, Element, Length::{self, Fill, Fixed, Shrink}, Padding, Theme, gradient::Linear as LinearGradient, padding, theme::palette::{darken, deviate},
+    Alignment, Border, Color, Element, Length::{self, Fill, Fixed, Shrink}, Padding, Theme, gradient::Linear as LinearGradient, padding, theme::palette::{darken, deviate}, widget::Scrollable,
 };
 use iced::widget::{
     button, column, container, mouse_area, opaque, row, stack, text, toggler, text_input,
@@ -11,7 +11,7 @@ use iced::widget::{
     toggler::Style as TogglerStyle,
     toggler::Status as TogglerStatus,
 };
-use iced_fonts::bootstrap::{arrow_down, arrow_up, floppytwo_fill, foldertwo, x};
+use iced_fonts::bootstrap::{arrow_down, arrow_up, copy, floppytwo_fill, foldertwo, x};
 
 use crate::{app::{Settings, States}, update::{Interaction, Message}};
 
@@ -122,7 +122,7 @@ pub fn settings_screen<'a>(settings: &'a Settings, states: &'a States) -> Elemen
         })
         .into();
 
-    let center = center(settings, states);
+    let center = Scrollable::new( center(settings, states) );
     // ------
 
     // The contents of the solid background menu
@@ -168,7 +168,7 @@ pub fn settings_screen<'a>(settings: &'a Settings, states: &'a States) -> Elemen
         .padding(Padding::from([100, 200]));
 
     // The darkened background overlay for the popup menu
-    let overlay = mouse_area(
+    let bg_overlay = mouse_area(
         container("")
             .center(Fill)
             .style(|_theme: &Theme| {
@@ -186,10 +186,11 @@ pub fn settings_screen<'a>(settings: &'a Settings, states: &'a States) -> Elemen
     // The final layout
     // using stack instead of a simple container is needed here for opaque to work
     stack![
-        overlay,
+        bg_overlay,
         main_screen,
     ].into()
 }
+
 
 
 fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message> {
@@ -331,14 +332,6 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
         // -----------------
 
 
-        // Values
-        row![ text( format!("Image opacity: {:.1}", settings.image_opacity) ) ],
-        row![ text( format!("Image scale minimum: {:.3}", settings.image_min_scale) ) ],
-        row![ text( format!("Image scale maximum: {:.3}", settings.image_max_scale) ) ],
-        row![ text( format!("Image scale step: {:.2}", settings.image_scale_step) ) ],
-        // -----------------
-
-
         Space::new().height(20),
 
 
@@ -474,7 +467,7 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
         Space::new().height(50),
 
 
-        // -- Shortcuts ---
+        // --- Shortcuts ---
         stack!(
             container(
                 container("").height(2).width(Fill)
@@ -497,7 +490,7 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
 
             container(
                 container( text("Shortcuts").size(24) )
-                    .padding(8)
+                    .padding([8, 14])
                     .center_y(Fixed(50.0))
                     .center_x(Shrink)
                     .style(|theme: &Theme| {
@@ -709,6 +702,196 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
         ]
         .spacing(8)
         .padding(30),
+        // -----------------
+
+
+        Space::new().height(50),
+
+
+        // --- Sources ---
+        stack!(
+            container(
+                container("").height(2).width(Fill)
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+                        let gradient = LinearGradient::new(90)
+                            .add_stop(0.0, Color::TRANSPARENT)
+                            .add_stop(0.25, palette.background.strong.color)
+                            .add_stop(0.75, palette.background.strong.color)
+                            .add_stop(1.0, Color::TRANSPARENT);
+
+                        container::Style {
+                            background: Some(gradient.into()),
+                            ..Default::default()
+                        }
+                    })
+            )
+            .center_y(Fixed(50.0))
+            .center_x(Fill),
+
+            container(
+                container( text("Sources").size(24) )
+                    .padding([8, 14])
+                    .center_y(Fixed(50.0))
+                    .center_x(Shrink)
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle {
+                            background: Some(palette.background.weaker.color.into()),
+                            ..Default::default()
+                        }
+                    }),
+            )
+            .center_y(Fixed(50.0))
+            .center_x(Fill),
+        )
+        .height(50).width(Fill),
+
+        column![
+            row![
+                text("Nekos.moe").size(20),
+                text("https://nekos.moe").size(16).style(description_text_style),
+                button(
+                    copy().color(Color::WHITE)
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .line_height(LineHeight::Relative(1.0))
+                ).width(34).height(34)
+                    .on_press(Message::Copy("https://nekos.moe"))
+                    .style(|theme: &Theme, status| {
+                        let palette = theme.extended_palette();
+                        let bg = match status {
+                            button::Status::Active => palette.background.stronger.color,
+                            _ => palette.background.strong.color,
+                        };
+                        button::Style {
+                            background: Some(bg.into()),
+                            border: Border {
+                                color: Color::WHITE,
+                                width: 0.0,
+                                radius: 8.into()
+                            },
+                            ..button::Style::default()
+                        }
+                    })
+            ]
+            .spacing(10).align_y(Alignment::Center),
+
+            row![
+                text("Nekos.best").size(20),
+                text("https://nekos.best").size(16).style(description_text_style),
+                button(
+                    copy().color(Color::WHITE)
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .line_height(LineHeight::Relative(1.0))
+                ).width(34).height(34)
+                    .on_press(Message::Copy("https://nekos.best"))
+                    .style(|theme: &Theme, status| {
+                        let palette = theme.extended_palette();
+                        let bg = match status {
+                            button::Status::Active => palette.background.stronger.color,
+                            _ => palette.background.strong.color,
+                        };
+                        button::Style {
+                            background: Some(bg.into()),
+                            border: Border {
+                                color: Color::WHITE,
+                                width: 0.0,
+                                radius: 8.into()
+                            },
+                            ..button::Style::default()
+                        }
+                    }),
+            ]
+            .spacing(10).align_y(Alignment::Center),
+
+            row![
+                text("Waifu.im").size(20),
+                text("(Forked and maintained by Marek-SWK)").size(18),
+                text("https://waifu.marek-server.com/").size(16).style(description_text_style),
+                button(
+                    copy().color(Color::WHITE)
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .line_height(LineHeight::Relative(1.0))
+                ).width(34).height(34)
+                    .on_press(Message::Copy("https://waifu.marek-server.com/"))
+                    .style(|theme: &Theme, status| {
+                        let palette = theme.extended_palette();
+                        let bg = match status {
+                            button::Status::Active => palette.background.stronger.color,
+                            _ => palette.background.strong.color,
+                        };
+                        button::Style {
+                            background: Some(bg.into()),
+                            border: Border {
+                                color: Color::WHITE,
+                                width: 0.0,
+                                radius: 8.into()
+                            },
+                            ..button::Style::default()
+                        }
+                    }),
+            ]
+            .spacing(10).align_y(Alignment::Center),
+        ]
+        .spacing(8)
+        .padding(30),
+        // -----------------
+
+
+        Space::new().height(100),
+
+
+        // --- Temporary thing display ---
+        stack!(
+            container(
+                container("").height(2).width(Fill)
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+                        let gradient = LinearGradient::new(90)
+                            .add_stop(0.0, Color::TRANSPARENT)
+                            .add_stop(0.25, palette.background.strong.color)
+                            .add_stop(0.75, palette.background.strong.color)
+                            .add_stop(1.0, Color::TRANSPARENT);
+
+                        container::Style {
+                            background: Some(gradient.into()),
+                            ..Default::default()
+                        }
+                    })
+            )
+            .center_y(Fixed(50.0))
+            .center_x(Fill),
+
+            container(
+                container( text("Temporary thing display").size(24) )
+                    .padding([8, 14])
+                    .center_y(Fixed(50.0))
+                    .center_x(Shrink)
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle {
+                            background: Some(palette.background.weaker.color.into()),
+                            ..Default::default()
+                        }
+                    }),
+            )
+            .center_y(Fixed(50.0))
+            .center_x(Fill),
+        )
+        .height(50).width(Fill),
+
+
+        // Values
+        row![ text( format!("Image opacity: {:.1}", settings.image_opacity) ) ],
+        row![ text( format!("Image scale minimum: {:.3}", settings.image_min_scale) ) ],
+        row![ text( format!("Image scale maximum: {:.3}", settings.image_max_scale) ) ],
+        row![ text( format!("Image scale step: {:.2}", settings.image_scale_step) ) ],
+        // -----------------
 
     ].into()
 }

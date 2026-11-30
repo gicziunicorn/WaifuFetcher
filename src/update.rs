@@ -45,7 +45,9 @@ pub enum Message {
     FetchImage,
     /// Handle things after the image was fetched
     FetchedImage( Result<FetchedImage, String>, Site, f32 ),
-    /// Copy the image to the clipboard
+    /// Copy some text to the clipboard
+    Copy(&'static str),
+    /// Copy the current image to the clipboard
     CopyImage,
     /// Toggle the settings menu
     ToggleSettings,
@@ -280,6 +282,35 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             }
 
         }
+
+        Message::Copy(text) => {
+            if let Some(clipboard) = &mut appdata.clipboard {
+                let c = clipboard.set_text(text)
+                    .context("Failed to copy text");
+
+                if let Err(err) = c {
+                    error!(&err);
+                    return Task::done(notify(err.to_string()));
+                }
+
+                return Task::done(notify("Text copied to clipboard"));
+            }
+            else {
+                // Try to access the clipboard
+                let clipboard = Clipboard::new().context("Failed to access the clipboard");
+                match clipboard {
+                    Ok(val) => {
+                        // Try again
+                        appdata.clipboard = Some(val);
+                        return Task::done(Message::Copy(text));
+                    },
+                    Err(err) => {
+                        error!(&err);
+                        return Task::done(notify(err.to_string()));
+                    }
+                }
+            }
+        },
         Message::CopyImage => {
             if let Some(clipboard) = &mut appdata.clipboard {
                 if let Some(image) = &appdata.image {
@@ -304,7 +335,10 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                         return Task::done(notify(err.to_string()));
                     }
 
-                    return Task::done(notify("Copied image to clipboard!"));
+                    Task::done(notify("Copied image to clipboard!"))
+                }
+                else {
+                    Task::none()
                 }
             }
             else {
@@ -321,8 +355,6 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     }
                 }
             }
-
-            Task::none()
         },
         // Toggle the settings menu
         Message::ToggleSettings => {

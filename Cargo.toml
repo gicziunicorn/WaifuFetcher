@@ -10,6 +10,7 @@
 name = "WaifuFetcher"
 version = "0.1.0"
 edition = "2024"
+license = "GPL-3.0-or-later"
 
 [dependencies]
 waifu-api = { path = "/home/dani/Documents/code/Waifu-API-rs" }
@@ -21,8 +22,7 @@ iced_fonts = { version = "0.3.0", features = ["bootstrap"] }
 image = "0.25.10"
 log = "0.4.34"
 rand = "0.10.3"
-# rfd = "0.17.2"
-rfd = { version = "0.17.2", default-features = false, features = ["gtk3"] }
+rfd = "0.17.2"
 serde = "1.0.229"
 serde_json = "1.0.154"
 time = { version = "0.3.55", features = ["formatting", "local-offset", "macros"] }
@@ -37,3 +37,5 @@ anyhow = "1.0.104"
 chrono = "0.4.45"
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 
+
+# rfd = { version = "0.17.2", default-features = false, features = ["gtk3"] }
