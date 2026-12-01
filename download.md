@@ -8,9 +8,7 @@ flatpak --version
 
 ### Download the flatpak file from this repository:
 
-```bash
-curl -o waifufetcher.flatpak "https://github.com/gicziunicorn/WaifuFetcher/raw/refs/heads/main/WaifuFetcher.flatpak"
-```
+https://github.com/gicziunicorn/WaifuFetcher/blob/main/WaifuFetcher.flatpak
 
 ### Install the app using flatpak:
 
