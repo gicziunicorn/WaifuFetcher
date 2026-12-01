@@ -10,10 +10,10 @@ flatpak --version
 
 https://github.com/gicziunicorn/WaifuFetcher/blob/main/WaifuFetcher.flatpak
 
-### Install the app using flatpak:
+### Install the app using flatpak (replace the path to match the downloaded file's):
 
 ```bash
-flatpak install waifufetcher.flatpak
+flatpak install ~/Downloads/WaifuFetcher.flatpak
 ```
 
 The file should automatically download all dependencies
