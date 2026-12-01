@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=WaifuFetcher
+GenericName=Desktop Application
+Comment=An application that fetches images of waifus
+Exec=waifufetcher
+Icon=io.github.gicziunicorn.WaifuFetcher
+Terminal=false
+Categories=Utility;
+Keywords=Catgirl
+StartupNotify=true
