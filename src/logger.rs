@@ -8,7 +8,7 @@ use dirs::{data_local_dir, home_dir};
 use time::{UtcOffset, macros::format_description as timefmt};
 use tracing_subscriber::{EnvFilter, Layer, fmt::{self, FormatEvent, FormatFields, time::OffsetTime}, layer::SubscriberExt, registry::LookupSpan, util::SubscriberInitExt};
 
-use crate::APP_NAME;
+use crate::{APP_NAME, PACKAGE_NAME};
 
 
 // Custom log formatter (instead of doing something better)
@@ -139,9 +139,9 @@ pub fn setup_logger() -> Result<Option<WorkerGuard>> {
         .unwrap_or_else(|_| {
             // Stdout will have a different log level in debug mode than in release mode
             if cfg!(debug_assertions) {
-                EnvFilter::new("error,WaifuFetcher=debug")
+                EnvFilter::new(format!("error,{}=debug", PACKAGE_NAME))
             } else {
-                EnvFilter::new("error,WaifuFetcher=info")
+                EnvFilter::new(format!("error,{}=info", PACKAGE_NAME))
             }
         });
 
@@ -189,7 +189,7 @@ pub fn setup_logger() -> Result<Option<WorkerGuard>> {
             .with_writer(file_writer)
             .with_timer(timer_format)
             .event_format(file_formatter)
-            .with_filter(EnvFilter::new("error,WaifuFetcher=info"));
+            .with_filter(EnvFilter::new(format!("error,{}=info", PACKAGE_NAME)));
 
         ( Some(layer), Some(_guard) )
     }

@@ -23,6 +23,7 @@ use crate::logger::setup_logger;
 //----------------------------------
 
 
+static PACKAGE_NAME: &str = "waifufetcher";
 static APP_NAME: &str = "WaifuFetcher";
 
 // Create a user agent that can be sent to the API.
