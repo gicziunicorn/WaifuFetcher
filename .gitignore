@@ -1,3 +1,6 @@
 /target
 .env
 test.html
+package/flatpak/cargo-generator/venv/
+package/flatpak/cargo-generator/
+package/flatpak/.flatpak-build/
