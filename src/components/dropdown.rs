@@ -23,7 +23,6 @@ pub fn image_dropdown<'a, Message, I>(
     is_open: bool,
     callback: impl Fn(DropdownAction<I>) -> Message + 'a,
     placeholder: &'a str,
-    // Return the image bytes, or nothing if the images should be disabled
     images: Vec<Handle>,
     item_naming: impl Fn(&I) -> String,
     width: f32,

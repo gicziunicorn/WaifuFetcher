@@ -13,7 +13,7 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-waifu-api = { git = "https://github.com/gicziunicorn/Waifu-API-rs" }
+waifu-api = { git = "https://github.com/gicziunicorn/Waifu-API-rs", rev = "2e71498e6e8adb8860100390d1af9cc8a8221fa7" }
 bytes = "1.12.1"
 dirs = "7.0.0"
 iced = { version = "0.14.0", features = ["image", "tokio", "advanced"] }
@@ -36,6 +36,7 @@ tokio = "1.53.3"
 anyhow = "1.0.104"
 chrono = "0.4.45"
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
+strum_macros = "0.28.0"
 
 
 # waifu-api = { path = "/home/dani/Documents/code/Waifu-API-rs" }

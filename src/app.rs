@@ -21,6 +21,7 @@ use std::{
     path::PathBuf,
     time::Duration
 };
+use strum_macros::{Display as EnumDisplay, EnumIter};
 use dirs::{home_dir, picture_dir};
 use waifu_api::sites::{Site, Sites};
 
@@ -30,6 +31,27 @@ use crate::error;
 use crate::gui::view;
 
 
+
+
+/// Image ratings
+#[derive(Debug, Clone, Default, EnumDisplay, EnumIter, PartialEq, Serialize, Deserialize)]
+#[strum(serialize_all = "lowercase")]
+pub enum Rating {
+    #[default]
+    Sfw,
+    Nsfw,
+    Both,
+}
+
+impl Rating {
+    pub fn is_nsfw(&self) -> Option<bool> {
+        match self {
+            Self::Sfw => Some(false),
+            Self::Nsfw => Some(true),
+            Self::Both => None,
+        }
+    }
+}
 
 /// An in-app notification
 #[derive(Debug, Clone)]
@@ -77,7 +99,6 @@ pub struct StoredSites {
 #[derive(Debug, Clone)]
 pub struct States {
     pub disable_fetch: bool,
-    pub dropdown_open: bool,
     pub settings_menu_focused: bool,
     pub zoom: f32,
     pub image_offset: Vector,
@@ -89,7 +110,12 @@ pub struct States {
     pub reset_af_countdown: bool,
     pub ratelimit_reset: Option<u64>,
 
+    pub in_settings: bool,
+    pub in_site_settings: bool,
+
+    pub site_dropdown_open: bool,
     pub category_dropdown_open: bool,
+    pub rating_dropdown_open: bool,
 
     pub response_time: f32,
 }
@@ -97,7 +123,6 @@ impl Default for States {
     fn default() -> Self {
         States {
             disable_fetch: false,
-            dropdown_open: false,
             settings_menu_focused: false,
             zoom: 1.0,
             image_offset: Vector::default(),
@@ -107,7 +132,12 @@ impl Default for States {
             reset_af_countdown: false,
             ratelimit_reset: None,
 
+            in_settings: false,
+            in_site_settings: false,
+
+            site_dropdown_open: false,
             category_dropdown_open: false,
+            rating_dropdown_open: false,
 
             response_time: 0.0,
         }
@@ -133,6 +163,8 @@ pub struct Settings {
     pub fetch_on_startup: bool,
     pub fetch_on_site_change: bool,
     pub remove_image_while_fetching: bool,
+
+    pub rating: Rating,
 
     //-- Auto fetch --
     pub auto_fetch: bool,
@@ -166,6 +198,8 @@ impl Default for Settings {
             fetch_on_site_change: false,
             remove_image_while_fetching: true,
 
+            rating: Rating::default(),
+
             auto_fetch: false,
             auto_fetch_interval: 5000,
             fetch_reset_af: true,
@@ -192,9 +226,8 @@ pub struct AppData {
     pub tags: &'static str,
     pub settings: Settings,
     pub states: States,
-    pub in_settings: bool,
 
-    pub images_for_dd: Vec<Handle>
+    pub site_icons: Vec<Handle>
 }
 impl Default for AppData {
     fn default() -> Self {
@@ -210,9 +243,8 @@ impl Default for AppData {
             tags: "",
             settings: Settings::default(),
             states: States::default(),
-            in_settings: false,
 
-            images_for_dd: vec![
+            site_icons: vec![
                 Handle::from_bytes(Bytes::from_static(NEKOSMOE_ICON)),
                 Handle::from_bytes(Bytes::from_static(NEKOSBEST_ICON)),
                 Handle::from_bytes(Bytes::from_static(WAIFUIM_ICON)),

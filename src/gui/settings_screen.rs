@@ -80,7 +80,7 @@ pub fn settings_screen<'a>(settings: &'a Settings, states: &'a States) -> Elemen
             .padding(2)
             .width(Shrink)
             .height(Shrink)
-            .on_press(Message::ToggleSettings)
+            .on_press(Message::Interaction(Interaction::ToggleSettingsMenu))
             .style(|theme: &Theme, status| {
                 let palette = theme.extended_palette();
                 let bg = match status {
@@ -179,7 +179,7 @@ pub fn settings_screen<'a>(settings: &'a Settings, states: &'a States) -> Elemen
             })
     )
         .interaction(iced::mouse::Interaction::Idle) //cursor
-        .on_release(Message::ToggleSettings)
+        .on_release(Message::Interaction(Interaction::ToggleSettingsMenu))
         .on_enter(Message::SettingsMenuFocused(false));
 
 
@@ -432,7 +432,7 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
             .height(Shrink)
             .padding(6),
         )
-        .on_release(Message::Interaction(Interaction::ToogleFetchOnSiteChange)),
+        .on_release(Message::Interaction(Interaction::ToggleFetchOnSiteChange)),
         // -----------------
 
 
@@ -454,7 +454,7 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
             .height(Shrink)
             .padding(6),
         )
-        .on_release(Message::Interaction(Interaction::ToogleRemoveImageOnFetch)),
+        .on_release(Message::Interaction(Interaction::ToggleRemoveImageOnFetch)),
 
         // description
         column![

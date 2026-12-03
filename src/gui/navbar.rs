@@ -1,4 +1,5 @@
 #![allow(unused)]
+use iced_fonts::bootstrap::gear;
 use serde_json::error::Category;
 use strum::IntoEnumIterator;
 use iced::Length::{self, Fill, Shrink};
@@ -47,27 +48,6 @@ pub fn navbar(appdata: &AppData) -> Element<'_, Message> {
                             _ => button::Style::default().with_background(palette.background.strong.color),
                         }
                     }),
-
-                if appdata.settings.current_site == Some(Sites::NekosBest) {
-                    Some(row![
-                        Space::new().width(20),
-                        text("Category:"),
-                        Space::new().width(6),
-                        image_dropdown(
-                            NekosbestImageCategories::iter().collect(),
-                            Some(appdata.settings.nekosbest_image_cat.clone()),
-                            appdata.states.category_dropdown_open,
-                            |val| Message::Interaction(Interaction::NekosbestCategoryDd(val)),
-                            "Select a category",
-                            vec![],
-                            |item: &NekosbestImageCategories| item.to_string(),
-                            100.0,
-                        ),
-                    ]
-                    .height(Fill).align_y(Alignment::Center))
-                } else {
-                    None
-                },
             ]
             .height(Shrink)
             .width(Length::FillPortion(1))
@@ -89,17 +69,22 @@ pub fn navbar(appdata: &AppData) -> Element<'_, Message> {
                 image_dropdown(
                     Sites::iter().collect(),
                     appdata.current_site.clone().map(Into::into),
-                    appdata.states.dropdown_open,
+                    appdata.states.site_dropdown_open,
                     |val| Message::Interaction(Interaction::SiteDropdown(val)),
                     "Select a site",
-                    appdata.images_for_dd.clone(),
+                    appdata.site_icons.clone(),
                     // |item: &Sites| Some(item.icon().to_vec()),
                     |item: &Sites| item.name().to_string(),
                     140.0,
                 ),
                 Space::new().width(10),
-                button( text("Settings").color(Color::WHITE) )
-                    .on_press(Message::ToggleSettings),
+                button(
+                    gear().color(Color::WHITE).size(30)
+                )
+                .on_press(Message::Interaction(Interaction::ToggleSettingsMenu))
+                .style(|_, _| {
+                    button::Style::default()
+                }),
                 Space::new().width(20),
             ]
             .height(Shrink)

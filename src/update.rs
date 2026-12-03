@@ -1,4 +1,4 @@
-#![warn(unused)]
+#![allow(unused)]
 use anyhow::{Context, Result};
 use arboard::{Clipboard, ImageData};
 use bytes::Bytes;
@@ -18,7 +18,7 @@ use rfd::AsyncFileDialog;
 use waifu_api::sites::{Site, Sites};
 
 use crate::{
-    app::{App, AppData, FetchedImage, Notification, NotificationType, notify}, components::dropdown::DropdownAction, error, update::Message::Notify,
+    app::{App, AppData, FetchedImage, Notification, NotificationType, Rating, notify}, components::dropdown::DropdownAction, error, update::Message::Notify,
 };
 
 
@@ -49,8 +49,6 @@ pub enum Message {
     Copy(&'static str),
     /// Copy the current image to the clipboard
     CopyImage,
-    /// Toggle the settings menu
-    ToggleSettings,
     /// Save the current image
     SaveImage,
 
@@ -72,13 +70,18 @@ pub enum Interaction {
     SiteDropdown(DropdownAction<Sites>),
     NekosbestCategoryDd(DropdownAction<NekosbestImageCategories>),
 
+    ToggleSettingsMenu,
+    ToggleSiteSettingsMenu,
+
     ToggleAutoFetch,
     AutoFetchIntervalInput(String),
     AutoFetchIntervalSubmit,
 
     ToggleFetchOnStartup,
-    ToogleFetchOnSiteChange,
-    ToogleRemoveImageOnFetch,
+    ToggleFetchOnSiteChange,
+    ToggleRemoveImageOnFetch,
+
+    ChooseRating(DropdownAction<Rating>)
 }
 
 
@@ -195,6 +198,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 let mut site = current_site.clone();
                 let fetcher = app.fetcher.clone();
                 let nekosbest_cat = appdata.settings.nekosbest_image_cat;
+                let rating = appdata.settings.rating.clone();
 
                 if appdata.settings.auto_fetch && appdata.settings.fetch_reset_af {
                     appdata.states.next_auto_fetch = appdata.settings.auto_fetch_interval;
@@ -212,7 +216,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                                 post
                             }
                             _ => {
-                                site.get_random_posts(1).await
+                                site.get_random_posts(1, rating.is_nsfw()).await
                                     .map(|mut posts| posts.remove(0))
                                     .map(Into::into)
                             }
@@ -357,11 +361,6 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             }
         },
         // Toggle the settings menu
-        Message::ToggleSettings => {
-            appdata.in_settings = !appdata.in_settings;
-            appdata.states.dropdown_open = false;
-            Task::none()
-        }
         // Save the current image
         Message::SaveImage => {
             if let Some(image) = &appdata.image {
@@ -406,7 +405,8 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             match key.as_ref() {
                 NamedKey(named) => {
                     match named {
-                        NamedKeys::F1 => Task::done(Message::ToggleSettings),
+                        NamedKeys::F1 => Task::done(Message::Interaction(Interaction::ToggleSettingsMenu)),
+                        NamedKeys::F2 => Task::done(Message::Interaction(Interaction::ToggleSiteSettingsMenu)),
                         NamedKeys::ArrowUp => Task::done(Message::ChangeViewerScale(1)),
                         NamedKeys::ArrowDown => Task::done(Message::ChangeViewerScale(-1)),
                         _ => Task::none()
@@ -469,11 +469,11 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     match action {
                         DropdownAction::Toggle(open_state) => {
                             close_every_dropdown(appdata);
-                            appdata.states.dropdown_open = open_state;
+                            appdata.states.site_dropdown_open = open_state;
                             return Task::none();
                         }
                         DropdownAction::Select(chosen_value) => {
-                            appdata.states.dropdown_open = false;
+                            appdata.states.site_dropdown_open = false;
                             if Some(chosen_value) == appdata.settings.current_site { return Task::none(); }
 
                             let stored_sites = &mut appdata.stored_sites;
@@ -540,11 +540,22 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                             appdata.states.category_dropdown_open = open_state;
                         }
                         DropdownAction::Select(value) => {
-                            appdata.settings.nekosbest_image_cat = value;
                             appdata.states.category_dropdown_open = false;
+                            appdata.settings.nekosbest_image_cat = value;
                         }
                     }
 
+                    Task::none()
+                }
+
+                Interaction::ToggleSettingsMenu => {
+                    appdata.states.in_settings = !appdata.states.in_settings;
+                    appdata.states.site_dropdown_open = false;
+                    Task::none()
+                }
+                Interaction::ToggleSiteSettingsMenu => {
+                    appdata.states.in_site_settings = !appdata.states.in_site_settings;
+                    appdata.states.site_dropdown_open = false;
                     Task::none()
                 }
 
@@ -595,12 +606,27 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     appdata.settings.fetch_on_startup = !appdata.settings.fetch_on_startup;
                     Task::none()
                 },
-                Interaction::ToogleFetchOnSiteChange => {
+                Interaction::ToggleFetchOnSiteChange => {
                     appdata.settings.fetch_on_site_change = !appdata.settings.fetch_on_site_change;
                     Task::none()
                 }
-                Interaction::ToogleRemoveImageOnFetch => {
+                Interaction::ToggleRemoveImageOnFetch => {
                     appdata.settings.remove_image_while_fetching = !appdata.settings.remove_image_while_fetching;
+                    Task::none()
+                }
+
+
+                Interaction::ChooseRating(action) => {
+                    match action {
+                        DropdownAction::Toggle(open_state) => {
+                            close_every_dropdown(appdata);
+                            appdata.states.rating_dropdown_open = open_state;
+                        }
+                        DropdownAction::Select(chosen_value) => {
+                            appdata.states.rating_dropdown_open = false;
+                            appdata.settings.rating = chosen_value;
+                        }
+                    }
                     Task::none()
                 }
             }
@@ -610,6 +636,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
 
 
 fn close_every_dropdown(appdata: &mut AppData) {
-    appdata.states.dropdown_open = false;
+    appdata.states.site_dropdown_open = false;
     appdata.states.category_dropdown_open = false;
+    appdata.states.rating_dropdown_open = false;
 }

@@ -4783,7 +4783,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "waifu-api"
 version = "0.1.0"
-source = "git+https://github.com/gicziunicorn/Waifu-API-rs#c70f35f4f060366d2afcbc532e657682a973e67b"
+source = "git+https://github.com/gicziunicorn/Waifu-API-rs?rev=2e71498e6e8adb8860100390d1af9cc8a8221fa7#2e71498e6e8adb8860100390d1af9cc8a8221fa7"
 dependencies = [
  "bytes",
  "chrono",
@@ -4819,6 +4819,7 @@ dependencies = [
  "serde",
  "serde_json",
  "strum",
+ "strum_macros",
  "time",
  "tokio",
  "toml",
