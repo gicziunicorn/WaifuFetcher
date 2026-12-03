@@ -467,7 +467,7 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
         Space::new().height(50),
 
 
-        // --- Shortcuts ---
+        // --- Keybinds ---
         stack!(
             container(
                 container("").height(2).width(Fill)
@@ -489,7 +489,7 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
             .center_x(Fill),
 
             container(
-                container( text("Shortcuts").size(24) )
+                container( text("Keybinds").size(24) )
                     .padding([8, 14])
                     .center_y(Fixed(50.0))
                     .center_x(Shrink)
@@ -527,6 +527,28 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
 
                 text("-").size(18),
                 text("open/close settings menu").size(16)
+            ]
+            .spacing(10).align_y(Alignment::Center),
+
+            // F2
+            row![
+                container(text("F2").width(Shrink).height(Shrink).size(14).align_x(Alignment::Center))
+                    .center_x(Fixed(30.0))
+                    .center_y(Fixed(30.0))
+                    .style(|theme: &Theme| {
+                        let palette = theme.extended_palette();
+
+                        ContainerStyle::default()
+                            .background(deviate(palette.background.weaker.color, 0.07))
+                            .border(Border {
+                                color: deviate(palette.background.strong.color, 0.07),
+                                width: 2.0,
+                                radius: 8.into(),
+                            })
+                    }),
+
+                text("-").size(18),
+                text("open/close site settings menu").size(16)
             ]
             .spacing(10).align_y(Alignment::Center),
 
