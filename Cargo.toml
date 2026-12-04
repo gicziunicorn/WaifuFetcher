@@ -1,11 +1,3 @@
-# cargo-features = ["codegen-backend"]
-
-# [unstable]
-# codegen-backend = true
-
-# [profile.dev]
-# codegen-backend = "cranelift"
-
 [package]
 name = "waifufetcher"
 version = "0.1.0"
@@ -38,6 +30,4 @@ chrono = "0.4.45"
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 strum_macros = "0.28.0"
 
-
-# waifu-api = { path = "/home/dani/Documents/code/Waifu-API-rs" }
 # rfd = { version = "0.17.2", default-features = false, features = ["gtk3"] }
