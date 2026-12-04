@@ -6,12 +6,6 @@
   <img alt="banner" height="50" src="https://raw.githubusercontent.com/gicziunicorn/WaifuFetcher/refs/heads/main/assets/banner_dark.png">
 </picture>
 
-<br>
-
-[![Badge License]][License] 
-![Badge Language]
-[![Badge Workflow]][Workflow]
-
 ---
 
 <br>
