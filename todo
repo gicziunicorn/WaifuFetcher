@@ -1,11 +1,65 @@
-This doesn't do much, see notes.md
+name ideas: WaifuFetcher, WaifuFetchr, waifudl
 
--- later --
-bg picture / transparent bg
-video
-download high or middle quality
-touchpad (two finger -> save, etc...)
-keyboard friendly actions (zooming)
 
--- pages --
-e621
+--- improvements ---
+    design:
+        - improve layout in small windows
+
+    functionality:
+        - improve shortcuts
+        - make websites openable in a browser in the sources section in settings
+
+    code:
+        - group toggle actions in Message (kinda done? -> Interaction)
+
+
+--- ideas ---
+    design:
+        - (bg picture / transparent bg) under the image viewer
+
+    functionality:
+        - add gif support
+        - add video support
+        - download high or middle quality (where supported)
+        - touchpad controls (two finger -> save, etc...)
+        - see which website api is online
+        - add "ask before saving" option to the image save folder
+        - add default site on startup
+        - store the last n image ids and site names (or maybe the links for the images)
+
+        - reset ratelimit when the countdown end => the library should have a default_ratelimit field
+
+        - show local images
+        - make a cli tool
+
+
+--- fix ---
+    design:
+
+    functionality:
+        - first fetch takes longer (or not?)
+        - app is for sure not responsive
+        - do something with floats (before saving to file)   0.3999999999999999999 haha
+
+        - notify saving settings
+        - put notifications everywhere !!
+        - save images with names typed by the user
+
+        - better notifications on error (backtrace) (see update.rs:244)
+        - expand settings
+
+    code:
+        - rename config to settings
+
+
+--- review ---
+    - shortcut documentation
+
+
+
+--- sites to add ---
+    - e621
+    - gelbooru / danbooru
+    - pic.re
+
+    - Scrollx
