@@ -1,7 +1,10 @@
+use std::collections::HashMap;
+use std::hash::Hash;
+
 use iced::widget::container::Style;
 use iced::widget::image::Handle;
 use iced::widget::{Scrollable, button, column, container, image, row, text};
-use iced::{Alignment, Border, Color, Element, Length, Renderer, Theme};
+use iced::{Alignment, Border, Color, Length, Renderer, Theme};
 use iced_aw::widget::drop_down::DropDown;
 
 
@@ -23,12 +26,12 @@ pub fn image_dropdown<'a, Message, I>(
     is_open: bool,
     callback: impl Fn(DropdownAction<I>) -> Message + 'a,
     placeholder: &'a str,
-    images: Vec<Handle>,
+    images: HashMap<I, Handle>,
     item_naming: impl Fn(&I) -> String,
     width: f32,
 ) -> DropDown<'a, Message, Theme, Renderer>
 where
-    I: Clone + PartialEq + 'static + std::fmt::Display,
+    I: Clone + Eq + Hash + 'static + std::fmt::Display,
     Message: Clone + 'a,
 {
     // get the current value
@@ -38,10 +41,9 @@ where
     // the button & its content that triggers the dropdown
     let trigger_content = match current_item {
         Some(item) => {
-            // let image = image_getter(item).and_then(|bytes| {
-            //     Some(image(Handle::from_bytes(bytes.clone())).width(22).height(22))
-            // });
-            let image: Option<Element<_>> = None;
+            let image = images.get(item).map(|handle| {
+                image(handle).width(22).height(22)
+            });
 
             column![
                 row![
@@ -78,10 +80,9 @@ where
     // the dropdown menu content
     let mut menu_column = column![].width(Length::Fixed(width));
 
-    let mut images = images.iter();
     for item in &items {
-        let image = images.next().and_then(|handle| {
-            Some(image(handle).width(22).height(22))
+        let image = images.get(item).map(|handle| {
+            image(handle).width(22).height(22)
         });
         let is_image = image.is_some();
 

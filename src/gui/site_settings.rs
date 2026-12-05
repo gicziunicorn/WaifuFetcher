@@ -1,4 +1,6 @@
 #![allow(unused)]
+use std::collections::HashMap;
+
 use iced::{
     Alignment, Border, Color, Element, Length::{self, Fill, Fixed, Shrink}, Padding, Theme, gradient::Linear as LinearGradient, padding, theme::palette::{darken, deviate}, widget::Scrollable,
 };
@@ -242,7 +244,7 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
                     states.category_dropdown_open,
                     |val| Message::Interaction(Interaction::NekosbestCategoryDd(val)),
                     "Select a category",
-                    vec![],
+                    HashMap::new(),
                     |item: &NekosbestImageCategories| item.to_string(),
                     100.0,
                 ),
@@ -267,7 +269,7 @@ fn center<'a>(settings: &'a Settings, states: &'a States) -> Element<'a, Message
                     states.rating_dropdown_open,
                     |val| Message::Interaction(Interaction::ChooseRating(val)),
                     "Select a rating",
-                    vec![],
+                    HashMap::new(),
                     |item: &Rating| item.to_string(),
                     60.0,
                 ),

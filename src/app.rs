@@ -13,9 +13,11 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 use waifu_api::fetcher::Fetcher;
+use waifu_api::sites::konachan::{KONACHAN_ICON, Konachan};
 use waifu_api::sites::nekosbest::{NEKOSBEST_ICON, NekosBest, NekosbestImageCategories};
 use waifu_api::sites::nekosmoe::{NEKOSMOE_ICON, NekosMoe};
 use waifu_api::sites::waifuim::{WAIFUIM_ICON, WaifuIm};
+use std::collections::HashMap;
 use std::{
     fs,
     path::PathBuf,
@@ -34,7 +36,7 @@ use crate::gui::view;
 
 
 /// Image ratings
-#[derive(Debug, Clone, Default, EnumDisplay, EnumIter, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Eq, Hash, EnumDisplay, EnumIter, PartialEq, Serialize, Deserialize)]
 #[strum(serialize_all = "lowercase")]
 pub enum Rating {
     #[default]
@@ -90,6 +92,7 @@ pub struct StoredSites {
     pub nekosmoe: Option<NekosMoe>,
     pub nekosbest: Option<NekosBest>,
     pub waifuim: Option<WaifuIm>,
+    pub konachan: Option<Konachan>,
 }
 
 
@@ -227,7 +230,7 @@ pub struct AppData {
     pub settings: Settings,
     pub states: States,
 
-    pub site_icons: Vec<Handle>
+    pub site_icons: HashMap<Sites, Handle>
 }
 impl Default for AppData {
     fn default() -> Self {
@@ -244,11 +247,12 @@ impl Default for AppData {
             settings: Settings::default(),
             states: States::default(),
 
-            site_icons: vec![
-                Handle::from_bytes(Bytes::from_static(NEKOSMOE_ICON)),
-                Handle::from_bytes(Bytes::from_static(NEKOSBEST_ICON)),
-                Handle::from_bytes(Bytes::from_static(WAIFUIM_ICON)),
-            ]
+            site_icons: HashMap::from([
+                (Sites::NekosMoe, Handle::from_bytes(Bytes::from_static(NEKOSMOE_ICON))),
+                (Sites::NekosBest, Handle::from_bytes(Bytes::from_static(NEKOSBEST_ICON))),
+                (Sites::WaifuIm, Handle::from_bytes(Bytes::from_static(WAIFUIM_ICON))),
+                (Sites::Konachan, Handle::from_bytes(Bytes::from_static(KONACHAN_ICON))),
+            ])
         }
     }
 }
