@@ -2,15 +2,16 @@
 use anyhow::{Context, Result};
 use arboard::{Clipboard, ImageData};
 use bytes::Bytes;
+use dirs::{config_local_dir, data_local_dir, home_dir};
 use iced::{
     Task, Vector, keyboard::{
-        Key::{self, Character as CharacterKey, Named as NamedKey}, Modifiers, key::Named as NamedKeys
-    }, widget::image::Handle
+        Key::{self, Character as CharacterKey, Named as NamedKey}, Modifiers, key::{self, Code, Named as NamedKeys}
+    }, widget::{image::Handle, operation}
 };
 use image::guess_format;
 use tokio::time::sleep;
 use tracing::{debug, info};
-use waifu_api::{error::FetchResult, sites::{Post, nekosbest::NekosbestImageCategories}};
+use waifu_api::{error::FetchResult, sites::{Post, konachan::KonachanTag, nekosbest::NekosbestImageCategories}};
 use std::{
     borrow::Cow, fs, path::PathBuf, time::{Duration, Instant}
 };
@@ -18,7 +19,7 @@ use rfd::AsyncFileDialog;
 use waifu_api::sites::{Site, Sites};
 
 use crate::{
-    app::{App, AppData, FetchedImage, Notification, NotificationType, Rating, notify}, components::dropdown::DropdownAction, error, update::Message::Notify,
+    APP_NAME, app::{App, AppData, FetchedImage, KonachanTags, Notification, NotificationType, Rating, notify}, components::dropdown::DropdownAction, error, update::Message::Notify,
 };
 
 
@@ -52,10 +53,18 @@ pub enum Message {
     /// Save the current image
     SaveImage,
 
+    FetchKonachanTags,
+    LoadKonachanTags(Result<Vec<KonachanTag>, String>),
+    SaveKonachanTagsToFile,
+    LoadKonachanTagsFromFile,
+    LoadedKonachanTagsFromFile(Result<Vec<KonachanTag>, String>),
+
+    UpdateTagSuggestions(String),
+
     /// Smaller interactions with interactable elements (inputs, togglers, etc...)
     Interaction(Interaction),
 
-    KeyPressed(Key, Modifiers),
+    KeyPressed(Key, Modifiers, key::Physical),
     SettingsMenuFocused(bool),
     SetViewerScale(f32),
     ChangeViewerScale(i8),
@@ -81,7 +90,13 @@ pub enum Interaction {
     ToggleFetchOnSiteChange,
     ToggleRemoveImageOnFetch,
 
-    ChooseRating(DropdownAction<Rating>)
+    ChooseRating(DropdownAction<Rating>),
+    KonachanTagsInput(String),
+    KonachanTagsInputSubmit,
+    KonachanTagListHover(usize),
+    KonachanTagListHoverEnd,
+    KonachanDeleteTag(usize),
+    KonachanEditTag(usize),
 }
 
 
@@ -199,6 +214,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 let fetcher = app.fetcher.clone();
                 let nekosbest_cat = appdata.settings.nekosbest_image_cat;
                 let rating = appdata.settings.rating.clone();
+                let konachantags = appdata.settings.konachan_user_tags.clone();
 
                 if appdata.settings.auto_fetch && appdata.settings.fetch_reset_af {
                     appdata.states.next_auto_fetch = appdata.settings.auto_fetch_interval;
@@ -214,6 +230,13 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                                     .map(|mut res| res.results.remove(0))
                                     .map(Into::into);
                                 post
+                            }
+                            Site::Konachan(konachan) => {
+                                let tags = if konachantags.is_empty() { None } else { Some(konachantags.join(" ")) };
+
+                                konachan.get_random_posts(1, tags).await
+                                    .map(|mut posts| posts.results.remove(0))
+                                    .map(Into::into)
                             }
                             _ => {
                                 site.get_random_posts(1, rating.is_nsfw()).await
@@ -399,26 +422,178 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             Task::none()
         }
 
-        // Handle key presses
-        Message::KeyPressed(key, mods) => {
-            //debug!("Key pressed: {:?}", key);
-            match key.as_ref() {
-                NamedKey(named) => {
-                    match named {
-                        NamedKeys::F1 => Task::done(Message::Interaction(Interaction::ToggleSettingsMenu)),
-                        NamedKeys::F2 => Task::done(Message::Interaction(Interaction::ToggleSiteSettingsMenu)),
-                        NamedKeys::ArrowUp => Task::done(Message::ChangeViewerScale(1)),
-                        NamedKeys::ArrowDown => Task::done(Message::ChangeViewerScale(-1)),
-                        _ => Task::none()
-                    }
-                },
-                CharacterKey(char) => {
-                    match char {
-                        "+" => Task::done(Message::ChangeImageOpacity(0.1)),
-                        "-" => Task::done(Message::ChangeImageOpacity(-0.1)),
+        Message::FetchKonachanTags => {
+            if let Some(site) = appdata.current_site.clone() {
+                match site {
+                    Site::Konachan(konachan) => {
+                        Task::perform(async move {
+                            konachan.get_all_tags_filtered().await
+                        },
+                        |result| {
+                            let result = result.context("Failed to fetch tags").map_err(|err| {
+                                error!(&err);
+                                err.to_string()
+                            });
 
-                        "c" if mods == Modifiers::CTRL => Task::done(Message::CopyImage),
-                        "r" if mods == Modifiers::CTRL => Task::done(Message::FetchImage),
+                            Message::LoadKonachanTags(result)
+                        })
+                    }
+                    _ => Task::none(),
+                }
+            }
+            else { Task::none() }
+        }
+        Message::LoadKonachanTags(result) => {
+            match result {
+                Ok(tags) => {
+                    appdata.konachan_tags = Some(tags);
+                    Task::done(notify("Loaded tags!"))
+                },
+                Err(err) => Task::done(notify(err)),
+            }
+        }
+        Message::SaveKonachanTagsToFile => {
+            if let Some(tags) = appdata.konachan_tags.clone() {
+                if let Some(local_data_dir) = appdata.local_data_dir.clone() {
+                    Task::perform(
+                        async move {
+                            let path = local_data_dir.join("tags.toml");
+
+                            let tags = KonachanTags { tags };
+
+                            let toml = toml::to_string(&tags).context("Failed to parse tags")?;
+
+                            debug!("Saving tags as {:?}", path);
+
+                            tokio::task::spawn_blocking(move || {
+                                fs::write(&path, &toml)
+                                    .map(|_| path.to_string_lossy().into_owned()) // return the path
+                                    .context("Failed to write to file")
+                            })
+                            .await
+                            .context("Failed to save tags")
+                        },
+                        |result| {
+                            match result.flatten() {
+                                Ok(path) => {
+                                    let msg = format!("Saved tags to {path}");
+                                    Message::Notify(msg)
+                                },
+                                Err(err) => {
+                                    error!(&err);
+                                    Message::Notify(err.to_string())
+                                }
+                            }
+                        }
+                    )
+                } else {
+                    Task::done(notify("The local data directory is inacessible!"))
+                }
+            } else {
+                Task::done(notify("The tags aren't loaded!"))
+            }
+        }
+        Message::LoadKonachanTagsFromFile => {
+            if let Some(local_data_dir) = appdata.local_data_dir.clone() {
+                Task::perform(
+                    async move {
+                        let path = local_data_dir.join("tags.toml");
+
+                        debug!("Reading tags from {:?}", path);
+
+                        tokio::task::spawn_blocking(move || {
+                            fs::read(&path)
+                                .map(|contents| toml::from_slice::<KonachanTags>(&contents)
+                                    .map(|v| v.tags)
+                                    .context("Failed to parse file data")
+                                )
+                                .context("Failed to read file")
+                                .flatten()
+                        })
+                        .await
+                        .context("Failed to read file")
+                    },
+                    |result| {
+                        let result = result.flatten()
+                            .map_err(|err| {
+                                let err = err.context("Failed to load tags from file");
+                                error!(&err);
+                                err.to_string()
+                            });
+                        Message::LoadedKonachanTagsFromFile(result)
+                    }
+                )
+            } else {
+                Task::done(notify("The local data directory is inacessible!"))
+            }
+        }
+        Message::LoadedKonachanTagsFromFile(result) => {
+            Task::done(match result {
+                Ok(tags) => {
+                    appdata.konachan_tags = Some(tags);
+                    notify("Loaded tags from file")
+                },
+                Err(err) => {
+                    error!(&err);
+                    notify(err.to_string())
+                }
+            })
+        }
+
+        Message::UpdateTagSuggestions(val) => {
+            if val == "" {
+                appdata.states.suggested_konachan_tags = Vec::new();
+                return Task::none();
+            }
+
+            if let Some(konachan_tags) = &appdata.konachan_tags {
+                let query = val.to_lowercase();
+
+                let mut suggestions: Vec<usize> = konachan_tags.iter()
+                    .enumerate()
+                    .filter(|(_, tag)| tag.lowercase_name.contains(&query))
+                    .map(|(index, _)| index)
+                    .collect();
+
+                suggestions.sort_unstable_by(|&a, &b| {
+                    let tag_a = &konachan_tags[a];
+                    let tag_b = &konachan_tags[b];
+
+                    // Prefix matches first
+                    let a_starts = tag_a.lowercase_name.starts_with(&query);
+                    let b_starts = tag_b.lowercase_name.starts_with(&query);
+
+                    b_starts.cmp(&a_starts)
+                        // Then popularity (descending)
+                        .then_with(|| tag_b.count.cmp(&tag_a.count))
+                });
+
+                suggestions.truncate(10);
+
+                appdata.states.suggested_konachan_tags = suggestions;
+            }
+
+            Task::none()
+        }
+
+        // Handle key presses
+        Message::KeyPressed(key, mods, physical) => {
+            //debug!("Key pressed: {:?}", key);
+
+            match physical {
+                key::Physical::Code(code) => {
+                    match code {
+                        Code::F1 => Task::done(Message::Interaction(Interaction::ToggleSettingsMenu)),
+                        Code::F2 => Task::done(Message::Interaction(Interaction::ToggleSiteSettingsMenu)),
+
+                        Code::ArrowUp => Task::done(Message::ChangeViewerScale(1)),
+                        Code::ArrowDown => Task::done(Message::ChangeViewerScale(-1)),
+                        Code::NumpadAdd => Task::done(Message::ChangeImageOpacity(0.1)),
+                        Code::NumpadSubtract => Task::done(Message::ChangeImageOpacity(-0.1)),
+
+                        Code::KeyC if mods == Modifiers::CTRL => Task::done(Message::CopyImage),
+                        Code::KeyR if mods == Modifiers::CTRL => Task::done(Message::FetchImage),
+
                         _ => Task::none()
                     }
                 },
@@ -484,6 +659,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                                     Site::NekosMoe(s) => stored_sites.nekosmoe = Some(s),
                                     Site::NekosBest(s) => stored_sites.nekosbest = Some(s),
                                     Site::WaifuIm(s) => stored_sites.waifuim = Some(s),
+                                    Site::Konachan(s) => stored_sites.konachan = Some(s),
                                 };
                             }
 
@@ -511,6 +687,13 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                                         chosen_value.site(app.fetcher.clone())
                                     }
                                 },
+                                Sites::Konachan => {
+                                    if let Some(s) = stored_sites.konachan.clone() {
+                                        Site::Konachan(s)
+                                    } else {
+                                        chosen_value.site(app.fetcher.clone())
+                                    }
+                                },
                             };
 
                             // Update the site in settings
@@ -518,7 +701,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                             // Update the site
                             appdata.current_site = Some(site);
 
-                            // Reset the timer
+                            // Reset the af timer
                             if chosen_value == Sites::NekosBest {
                                 appdata.states.next_auto_fetch = 0;
                             } else {
@@ -615,7 +798,6 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     Task::none()
                 }
 
-
                 Interaction::ChooseRating(action) => {
                     match action {
                         DropdownAction::Toggle(open_state) => {
@@ -628,6 +810,66 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                         }
                     }
                     Task::none()
+                }
+                Interaction::KonachanTagsInput(val) => {
+                    if val.contains(" ") { return Task::none() }
+
+                    appdata.states.konachan_user_tag = val.clone();
+
+                    Task::done(Message::UpdateTagSuggestions(val))
+                }
+                Interaction::KonachanTagsInputSubmit => {
+                    let tag = &appdata.states.konachan_user_tag;
+                    if tag == "" { return Task::none(); }
+
+                    if let Some(edit_idx) = appdata.states.konachan_editing_tag && edit_idx < appdata.settings.konachan_user_tags.len() {
+                        appdata.settings.konachan_user_tags[edit_idx] = tag.clone();
+                        appdata.states.konachan_editing_tag = None;
+                    } else {
+                        appdata.settings.konachan_user_tags.push(tag.clone());
+                    }
+
+                    appdata.states.suggested_konachan_tags = Vec::new();
+                    appdata.states.konachan_user_tag = String::new();
+
+                    Task::none()
+                }
+
+                Interaction::KonachanTagListHover(i) => {
+                    appdata.states.konachan_tag_list_hovered_index = i;
+                    Task::none()
+                }
+                Interaction::KonachanTagListHoverEnd => {
+                    appdata.states.konachan_tag_list_hovered_index = 0;
+                    Task::none()
+                }
+                Interaction::KonachanDeleteTag(i) => {
+                    if i < appdata.settings.konachan_user_tags.len() {
+                        if let Some(edit_idx) = appdata.states.konachan_editing_tag {
+                            if edit_idx == i {
+                                appdata.states.konachan_editing_tag = None;
+                            }
+                            else if edit_idx > i {
+                                appdata.states.konachan_editing_tag = Some(edit_idx-1);
+                            }
+                        }
+                        appdata.settings.konachan_user_tags.remove(i);
+                    }
+                    Task::none()
+                }
+                Interaction::KonachanEditTag(i) => {
+                    if i >= appdata.settings.konachan_user_tags.len() { return Task::none(); }
+
+                    let tag = appdata.settings.konachan_user_tags[i].clone();
+                    appdata.states.konachan_editing_tag = Some(i);
+                    appdata.states.konachan_user_tag = tag.clone();
+
+
+                    // Focus the text input
+                    Task::batch(vec![
+                        operation::focus("tag input"),
+                        Task::done(Message::UpdateTagSuggestions(tag))
+                    ])
                 }
             }
         }

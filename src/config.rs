@@ -1,9 +1,8 @@
 #![warn(unused)]
 use std::{fs, path::PathBuf};
 use anyhow::{Context, Result};
-use dirs::{home_dir, config_local_dir};
 use tracing::{debug, info};
-use crate::{APP_NAME, app::Settings};
+use crate::app::Settings;
 
 /// Handles the app's configuration
 #[derive(Debug)]
@@ -13,20 +12,12 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn new() -> Result<Self> {
-        // Try to get the local config directory
-        let config_folder = config_local_dir()
-            .or_else(home_dir)
-            .context("Failed to find a suitable folder for the config!")?;
-
-        // Custom folder for the app
-        let app_folder = config_folder.join(APP_NAME);
-
+    pub fn new(config_folder: PathBuf) -> Result<Self> {
         // The file name
-        let file_path = app_folder.join("config.toml");
+        let file_path = config_folder.join("config.toml");
 
         Ok(Config {
-            folder_path: app_folder,
+            folder_path: config_folder,
             file_path,
         })
     }
@@ -51,10 +42,6 @@ impl Config {
             .context("Failed to parse settings into string")?;
 
         debug!("Parsed settings into toml:\n{}", toml);
-
-        // Create the file's folder(s)
-        fs::create_dir_all(&self.folder_path)
-            .context("Failed to create directories for configuration file")?;
 
         // Save the settings
         fs::write(&self.file_path, toml)

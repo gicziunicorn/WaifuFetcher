@@ -1,5 +1,5 @@
 #![warn(unused)]
-use anyhow::anyhow;
+use anyhow::{Context, Result, anyhow};
 use arboard::Clipboard;
 use bytes::Bytes;
 use iced::{
@@ -13,7 +13,7 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 use waifu_api::fetcher::Fetcher;
-use waifu_api::sites::konachan::{KONACHAN_ICON, Konachan};
+use waifu_api::sites::konachan::{KONACHAN_ICON, Konachan, KonachanTag};
 use waifu_api::sites::nekosbest::{NEKOSBEST_ICON, NekosBest, NekosbestImageCategories};
 use waifu_api::sites::nekosmoe::{NEKOSMOE_ICON, NekosMoe};
 use waifu_api::sites::waifuim::{WAIFUIM_ICON, WaifuIm};
@@ -24,12 +24,12 @@ use std::{
     time::Duration
 };
 use strum_macros::{Display as EnumDisplay, EnumIter};
-use dirs::{home_dir, picture_dir};
+use dirs::{config_local_dir, data_local_dir, home_dir, picture_dir};
 use waifu_api::sites::{Site, Sites};
 
 use crate::update::{self, Message};
 use crate::config::Config;
-use crate::error;
+use crate::{APP_NAME, error};
 use crate::gui::view;
 
 
@@ -53,6 +53,12 @@ impl Rating {
             Self::Both => None,
         }
     }
+}
+
+/// Struct for saving the tags with toml
+#[derive(Deserialize, Serialize)]
+pub struct KonachanTags {
+    pub tags: Vec<KonachanTag>
 }
 
 /// An in-app notification
@@ -116,6 +122,15 @@ pub struct States {
     pub in_settings: bool,
     pub in_site_settings: bool,
 
+
+    pub konachan_user_tag: String,
+    /// The indexes of the tags
+    pub suggested_konachan_tags: Vec<usize>,
+    /// Starts from 1, 0 is for none
+    pub konachan_tag_list_hovered_index: usize,
+    pub konachan_editing_tag: Option<usize>,
+
+
     pub site_dropdown_open: bool,
     pub category_dropdown_open: bool,
     pub rating_dropdown_open: bool,
@@ -137,6 +152,11 @@ impl Default for States {
 
             in_settings: false,
             in_site_settings: false,
+
+            konachan_user_tag: String::new(),
+            suggested_konachan_tags: Vec::new(),
+            konachan_tag_list_hovered_index: 0,
+            konachan_editing_tag: None,
 
             site_dropdown_open: false,
             category_dropdown_open: false,
@@ -168,6 +188,7 @@ pub struct Settings {
     pub remove_image_while_fetching: bool,
 
     pub rating: Rating,
+    pub konachan_user_tags: Vec<String>,
 
     //-- Auto fetch --
     pub auto_fetch: bool,
@@ -202,6 +223,7 @@ impl Default for Settings {
             remove_image_while_fetching: true,
 
             rating: Rating::default(),
+            konachan_user_tags: Vec::new(),
 
             auto_fetch: false,
             auto_fetch_interval: 5000,
@@ -230,6 +252,10 @@ pub struct AppData {
     pub settings: Settings,
     pub states: States,
 
+    pub local_config_dir: Option<PathBuf>,
+    pub local_data_dir: Option<PathBuf>,
+
+    pub konachan_tags: Option<Vec<KonachanTag>>,
     pub site_icons: HashMap<Sites, Handle>
 }
 impl Default for AppData {
@@ -247,6 +273,10 @@ impl Default for AppData {
             settings: Settings::default(),
             states: States::default(),
 
+            local_config_dir: None,
+            local_data_dir: None,
+
+            konachan_tags: None,
             site_icons: HashMap::from([
                 (Sites::NekosMoe, Handle::from_bytes(Bytes::from_static(NEKOSMOE_ICON))),
                 (Sites::NekosBest, Handle::from_bytes(Bytes::from_static(NEKOSBEST_ICON))),
@@ -273,14 +303,41 @@ impl App {
     pub fn new(fetcher: Fetcher) -> (Self, Task<Message>) {
         debug!("Entered App::new");
 
+        let (local_config_dir, local_data_dir) = get_local_paths()
+            .map_err(|err| {
+                let err = err.context("Failed to create local directories");
+                error!(&err);
+                err
+            }).ok()
+            .map(|(cfg, data)| {(
+                cfg.map_err(|err| {
+                    error!(&err); err
+                }).ok(),
+                data.map_err(|err| {
+                    error!(&err); err
+                }).ok()
+            )})
+            .unzip();
+
+        let (local_config_dir, local_data_dir) = (
+            local_config_dir.flatten().map(|p| p.join(APP_NAME)),
+            local_data_dir.flatten().map(|p| p.join(APP_NAME))
+        );
+
         // Initialize the config handler
-        let config = match Config::new() {
-            Ok(val) => Some(val),
-            Err(err) => {
-                error!(err.context("Error while loading config"));
-                info!("Using default config. Saving the settings to file will also be disabled.");
-                None
-            },
+        let config = if let Some(config_dir) = local_config_dir.clone() {
+            match Config::new(config_dir) {
+                Ok(val) => Some(val),
+                Err(err) => {
+                    error!(err.context("Error while loading config"));
+                    info!("Using default config. Saving the settings to file will also be disabled.");
+                    None
+                },
+            }
+        } else {
+            error!("Couldn't get the local config directory");
+            info!("Using default config. Saving the settings to file will also be disabled.");
+            None
         };
 
         // Try to read the config, or fall back to the default
@@ -331,6 +388,10 @@ impl App {
         let mut appdata = AppData {
             settings,
             current_site: starting_site,
+
+            local_config_dir,
+            local_data_dir,
+
             ..Default::default()
         };
 
@@ -361,8 +422,8 @@ impl App {
         let key_listener = iced::keyboard::listen()
                 .filter_map(|keyboard_event| {
                     match keyboard_event {
-                        KeyReleased { key, modified_key:_, physical_key:_, location:_, modifiers } => {
-                            Some(Message::KeyPressed(key, modifiers))
+                        KeyReleased { key, modified_key:_, physical_key, location:_, modifiers } => {
+                            Some(Message::KeyPressed(key, modifiers, physical_key))
                         },
                         _ => None
                     }
@@ -388,4 +449,25 @@ impl App {
     }
 
     // pub fn theme(&self) -> Theme { Theme::TokyoNight }
+}
+
+
+/// Returns (config_dir, data_dir)
+pub fn get_local_paths() -> Result<(Result<PathBuf>, Result<PathBuf>)> {
+    let local_config_dir = config_local_dir()
+        .or_else(home_dir)
+        .context("Failed to get local config directory");
+
+    let local_data_dir = data_local_dir()
+        .or_else(home_dir)
+        .context("Failed to get local data directory");
+
+    if let Ok(cfg_dir) = &local_config_dir {
+        fs::create_dir_all(cfg_dir).context("Failed to create directories")?;
+    }
+    if let Ok(data_dir) = &local_data_dir {
+        fs::create_dir_all(data_dir).context("Failed to create directories")?;
+    }
+
+    Ok((local_config_dir, local_data_dir))
 }

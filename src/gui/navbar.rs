@@ -68,7 +68,7 @@ pub fn navbar(appdata: &AppData) -> Element<'_, Message> {
                 Space::new().width(Fill),
                 image_dropdown(
                     Sites::iter().collect(),
-                    appdata.current_site.clone().map(Into::into),
+                    appdata.current_site.as_ref().map(Into::into),
                     appdata.states.site_dropdown_open,
                     |val| Message::Interaction(Interaction::SiteDropdown(val)),
                     "Select a site",

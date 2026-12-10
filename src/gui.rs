@@ -28,7 +28,7 @@ pub fn view(appstate: &App) -> Element<'_, Message> {
     } else { None };
 
     let site_settings_screen = if appdata.states.in_site_settings && !appdata.states.in_settings {
-        Some(site_settings_screen(&appdata.settings, &appdata.states))
+        Some(site_settings_screen(&appdata))
     } else { None };
 
     let notifications = notifications(&appdata.notifications);

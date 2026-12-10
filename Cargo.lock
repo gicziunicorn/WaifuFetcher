@@ -4782,8 +4782,8 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "waifu-api"
-version = "0.1.0"
-source = "git+https://github.com/gicziunicorn/Waifu-API-rs?rev=2e71498e6e8adb8860100390d1af9cc8a8221fa7#2e71498e6e8adb8860100390d1af9cc8a8221fa7"
+version = "1.1.2"
+source = "git+https://github.com/gicziunicorn/Waifu-API-rs?rev=06acacfd10abf23e5ee966026627aba9526062db#06acacfd10abf23e5ee966026627aba9526062db"
 dependencies = [
  "bytes",
  "chrono",

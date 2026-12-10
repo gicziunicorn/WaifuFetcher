@@ -5,7 +5,9 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-waifu-api = { git = "https://github.com/gicziunicorn/Waifu-API-rs", rev = "2e71498e6e8adb8860100390d1af9cc8a8221fa7" }
+# waifu-api = { git = "https://github.com/gicziunicorn/Waifu-API-rs", tag = "v1.1.2" }
+waifu-api = { git = "https://github.com/gicziunicorn/Waifu-API-rs", rev = "06acacfd10abf23e5ee966026627aba9526062db" }
+# waifu-api = { path = "../Waifu-API-rs" }
 bytes = "1.12.1"
 dirs = "7.0.0"
 iced = { version = "0.14.0", features = ["image", "tokio", "advanced"] }
