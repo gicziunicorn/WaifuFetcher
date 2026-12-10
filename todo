@@ -4,10 +4,12 @@ name ideas: WaifuFetcher, WaifuFetchr, waifudl
 --- improvements ---
     design:
         - improve layout in small windows
+        - close dropdowns if the user clicks somewhere else
 
     functionality:
         - improve shortcuts
         - make websites openable in a browser in the sources section in settings
+        - notify the users about errors happening in App::new()
 
     code:
         - group toggle actions in Message (kinda done? -> Interaction)
