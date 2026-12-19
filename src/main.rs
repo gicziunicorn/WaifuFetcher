@@ -1,6 +1,5 @@
 #![warn(unused)]
 #![warn(clippy::unwrap_used)]
-#![warn(unused_extern_crates)]
 //----------------------------------
 mod app;
 mod config;

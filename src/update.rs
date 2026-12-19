@@ -8,10 +8,10 @@ use iced::{
         Key::{self, Character as CharacterKey, Named as NamedKey}, Modifiers, key::{self, Code, Named as NamedKeys}
     }, widget::{image::Handle, operation}
 };
-use image::guess_format;
+use image::{GenericImageView, guess_format};
 use tokio::time::sleep;
 use tracing::{debug, info};
-use waifu_api::{error::FetchResult, sites::{Post, konachan::KonachanTag, nekosbest::NekosbestImageCategories}};
+use waifu_api::{error::FetchResult, sites::{Post, Rating, konachan::{KonachanRating, KonachanTag}, nekosbest::NekosbestImageCategories}};
 use std::{
     borrow::Cow, fs, path::PathBuf, time::{Duration, Instant}
 };
@@ -19,14 +19,13 @@ use rfd::AsyncFileDialog;
 use waifu_api::sites::{Site, Sites};
 
 use crate::{
-    APP_NAME, app::{App, AppData, FetchedImage, KonachanTags, Notification, NotificationType, Rating, notify}, components::dropdown::DropdownAction, error, update::Message::Notify,
+    APP_NAME, app::{App, AppData, CustomKonachanRating, CustomRating, FetchedImage, KonachanTags, Notification, NotificationType, notify}, components::dropdown::DropdownAction, error, update::Message::Notify,
 };
 
 
 // Messages that the application uses to notify itself and handle tasks.
 #[derive(Debug, Clone)]
 pub enum Message {
-    Disable(bool),
     /// Do nothing
     None,
     /// Post a notification
@@ -52,6 +51,8 @@ pub enum Message {
     CopyImage,
     /// Save the current image
     SaveImage,
+    SaveImageFromHistory(usize),
+    LoadImageFromHistory(usize),
 
     FetchKonachanTags,
     LoadKonachanTags(Result<Vec<KonachanTag>, String>),
@@ -60,6 +61,7 @@ pub enum Message {
     LoadedKonachanTagsFromFile(Result<Vec<KonachanTag>, String>),
 
     UpdateTagSuggestions(String),
+    AutocompleteTag(bool),
 
     /// Smaller interactions with interactable elements (inputs, togglers, etc...)
     Interaction(Interaction),
@@ -81,6 +83,7 @@ pub enum Interaction {
 
     ToggleSettingsMenu,
     ToggleSiteSettingsMenu,
+    ToggleTagEditorMenu,
 
     ToggleAutoFetch,
     AutoFetchIntervalInput(String),
@@ -89,14 +92,20 @@ pub enum Interaction {
     ToggleFetchOnStartup,
     ToggleFetchOnSiteChange,
     ToggleRemoveImageOnFetch,
+    ToggleLoadTagsOnStartup,
 
-    ChooseRating(DropdownAction<Rating>),
+    ChooseRating(DropdownAction<CustomRating>),
+    ChooseKonachanRating(DropdownAction<CustomKonachanRating>),
+
     KonachanTagsInput(String),
     KonachanTagsInputSubmit,
     KonachanTagListHover(usize),
     KonachanTagListHoverEnd,
     KonachanDeleteTag(usize),
     KonachanEditTag(usize),
+
+    ImageHistoryHover(usize),
+    ImageHistoryHoverOff(usize)
 }
 
 
@@ -104,7 +113,6 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
     let appdata = &mut app.appdata;
 
     match message {
-        Message::Disable(val) => {appdata.states.disabled = val; Task::none()},
         // Do nothing
         Message::None => Task::none(),
         // Post a notification
@@ -134,6 +142,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             Task::none()
         },
+
         // An event for the autofetch that fires on every second, relative to it's starting time
         Message::AutofetchTick => {
             // Check if the app should auto fetch and if the current site is supported
@@ -170,6 +179,35 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
 
             Task::none()
         },
+
+        // Handle key presses
+        Message::KeyPressed(key, mods, physical) => {
+            //debug!("Key pressed: {:?}", key);
+
+            match physical {
+                key::Physical::Code(code) => {
+                    match code {
+                        Code::F1 => Task::done(Message::Interaction(Interaction::ToggleSettingsMenu)),
+                        Code::F2 => Task::done(Message::Interaction(Interaction::ToggleSiteSettingsMenu)),
+                        Code::F3 if appdata.settings.current_site == Some(Sites::Konachan) => Task::done(Message::Interaction(Interaction::ToggleTagEditorMenu)),
+
+                        Code::ArrowUp => Task::done(Message::ChangeViewerScale(1)),
+                        Code::ArrowDown => Task::done(Message::ChangeViewerScale(-1)),
+                        Code::NumpadAdd => Task::done(Message::ChangeImageOpacity(0.1)),
+                        Code::NumpadSubtract => Task::done(Message::ChangeImageOpacity(-0.1)),
+
+                        Code::KeyC if mods == Modifiers::CTRL => Task::done(Message::CopyImage),
+                        Code::KeyR if mods == Modifiers::CTRL => Task::done(Message::FetchImage),
+
+                        Code::Tab => operation::is_focused("tag_input").map(Message::AutocompleteTag),
+
+                        _ => Task::none()
+                    }
+                },
+                _ => Task::none()
+            }
+        }
+
         // Let the user pick a folder
         Message::PickFolder => {
             debug!("Launching file picker");
@@ -199,13 +237,12 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             error!(err);
             Task::none()
         }
+
+
         // Fetch an image
         Message::FetchImage => {
             if let Some(current_site) = &appdata.current_site {
                 appdata.states.disable_fetch = true;
-                if appdata.settings.remove_image_while_fetching {
-                    appdata.image = None;
-                }
 
                 // Measure the time of fetching
                 let timer = Instant::now();
@@ -215,6 +252,16 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 let nekosbest_cat = appdata.settings.nekosbest_image_cat;
                 let rating = appdata.settings.rating.clone();
                 let konachantags = appdata.settings.konachan_user_tags.clone();
+                let konachan_rating = appdata.settings.konachan_rating.clone();
+
+                let old_image = appdata.image.clone();
+                // if appdata.settings.remove_image_while_fetching && let Some(image) = appdata.image.clone() {
+                //     if appdata.image_history.len() >= 5 {
+                //         appdata.image_history.remove(0);
+                //     }
+                //     appdata.image_history.push(image);
+                //     appdata.image = None;
+                // }
 
                 if appdata.settings.auto_fetch && appdata.settings.fetch_reset_af {
                     appdata.states.next_auto_fetch = appdata.settings.auto_fetch_interval;
@@ -232,7 +279,17 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                                 post
                             }
                             Site::Konachan(konachan) => {
-                                let tags = if konachantags.is_empty() { None } else { Some(konachantags.join(" ")) };
+                                let rating = match konachan_rating {
+                                    CustomKonachanRating::All => String::new(),
+                                    _ => format!(" rating:{}", konachan_rating)
+                                };
+
+                                let tags = if konachantags.is_empty() {
+                                    if rating == "" { None } else { Some(rating) }
+                                } else {
+                                    let user_tags = konachantags.join(" ");
+                                    Some(format!("{}{rating}", user_tags))
+                                };
 
                                 konachan.get_random_posts(1, tags).await
                                     .map(|mut posts| posts.results.remove(0))
@@ -262,16 +319,34 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                         // Create an image handle and the dynamicimage from the bytes or get the error
                         let result = result.context("Failed to fetch image")
                             .and_then(|(post, bytes)| {
-                                let handle = Handle::from_bytes(bytes.clone());
+                                // debug!("Received post: {post:#?}");
 
                                 let format = guess_format(&bytes)
                                     .context("Failed to determine image format")?;
+
+                                let decoded = image::load_from_memory(&bytes)
+                                    .context("Failed to decode image")?;
+
+                                let (width, height) = decoded.dimensions();
+
+                                let thumbnail = decoded.thumbnail(272, 153).to_rgba8();
+                                let thumbnail = Handle::from_rgba(
+                                    thumbnail.width(),
+                                    thumbnail.height(),
+                                    thumbnail.into_raw(),
+                                );
+
+                                let handle = Handle::from_bytes(bytes.clone());
+
 
                                 let image = FetchedImage {
                                     id: post.id,
                                     bytes,
                                     handle,
-                                    format
+                                    width,
+                                    height,
+                                    format,
+                                    thumbnail,
                                 };
 
                                 Ok(image)
@@ -295,49 +370,109 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::FetchedImage(result, site, res_time) => {
             // The site could've been modified
             appdata.current_site = Some(site);
-            appdata.states.disable_fetch = false;
             appdata.states.response_time = res_time;
 
-            match result {
+            let task = match result {
                 Ok(fetched_image) => {
+                    // if !appdata.settings.remove_image_while_fetching && let Some(image) = appdata.image.clone() {
+                    //     if appdata.image_history.len() >= 5 {
+                    //         appdata.image_history.remove(0);
+                    //     }
+                    //     appdata.image_history.push(image);
+                    // }
+                    if appdata.image_history.len() >= 5 {
+                        appdata.image_history.remove(0);
+                    }
+                    appdata.image_history.push(fetched_image.clone());
                     appdata.image = Some(fetched_image);
                     Task::none()
                 }
-                Err(err) => {
-                    Task::done(Message::Notify(err))
-                }
-            }
+                Err(err) => Task::done(Message::Notify(err))
+            };
 
+            appdata.states.disable_fetch = false;
+            task
+        }
+        // Save the current image
+        Message::SaveImage => {
+            if let Some(image) = &appdata.image {
+                // Get the name and extension of the image from `ImageFormat` and construct the path
+                let name = &image.id;
+                let ext = image.format.extensions_str()[0];
+                let path = appdata.settings.image_save_path.join(format!("{name}.{ext}"));
+
+                let image_copy = image.clone();
+                return Task::perform(
+                    async move {
+                        debug!("Saving image as {:?}", path);
+                        // Enclose the operation inside tokio's blocking pool
+                        tokio::task::spawn_blocking(move || {
+                            fs::write(&path, &image_copy.bytes)
+                                .map(|_| path.to_string_lossy().into_owned()) // return the path
+                                .context("Failed to save image")
+                        })
+                        .await
+                        .context("Failed to save image")
+                    },
+                    |result| {
+                        match result.flatten() {
+                            Ok(path) => {
+                                let msg = format!("Saved image as {path}");
+                                Message::Notify(msg)
+                            },
+                            Err(err) => {
+                                error!(&err);
+                                Message::Notify(err.to_string())
+                            }
+                        }
+                    }
+                )
+            }
+            Task::none()
+        }
+        Message::SaveImageFromHistory(i) => {
+            if let Some(image) = appdata.image_history.get(i) {
+                // Get the name and extension of the image from `ImageFormat` and construct the path
+                let name = &image.id;
+                let ext = image.format.extensions_str()[0];
+                let path = appdata.settings.image_save_path.join(format!("{name}.{ext}"));
+
+                let image_copy = image.clone();
+                return Task::perform(
+                    async move {
+                        debug!("Saving image as {:?}", path);
+                        // Enclose the operation inside tokio's blocking pool
+                        tokio::task::spawn_blocking(move || {
+                            fs::write(&path, &image_copy.bytes)
+                                .map(|_| path.to_string_lossy().into_owned()) // return the path
+                                .context("Failed to save image")
+                        })
+                        .await
+                        .context("Failed to save image")
+                    },
+                    |result| {
+                        match result.flatten() {
+                            Ok(path) => {
+                                let msg = format!("Saved image as {path}");
+                                Message::Notify(msg)
+                            },
+                            Err(err) => {
+                                error!(&err);
+                                Message::Notify(err.to_string())
+                            }
+                        }
+                    }
+                )
+            }
+            Task::none()
+        }
+        Message::LoadImageFromHistory(i) => {
+            if let Some(image) = appdata.image_history.get(i) && appdata.image.as_ref() != Some(image) {
+                appdata.image = Some(image.clone());
+            }
+            Task::none()
         }
 
-        Message::Copy(text) => {
-            if let Some(clipboard) = &mut appdata.clipboard {
-                let c = clipboard.set_text(text)
-                    .context("Failed to copy text");
-
-                if let Err(err) = c {
-                    error!(&err);
-                    return Task::done(notify(err.to_string()));
-                }
-
-                return Task::done(notify("Text copied to clipboard"));
-            }
-            else {
-                // Try to access the clipboard
-                let clipboard = Clipboard::new().context("Failed to access the clipboard");
-                match clipboard {
-                    Ok(val) => {
-                        // Try again
-                        appdata.clipboard = Some(val);
-                        return Task::done(Message::Copy(text));
-                    },
-                    Err(err) => {
-                        error!(&err);
-                        return Task::done(notify(err.to_string()));
-                    }
-                }
-            }
-        },
         Message::CopyImage => {
             if let Some(clipboard) = &mut appdata.clipboard {
                 if let Some(image) = &appdata.image {
@@ -383,44 +518,35 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 }
             }
         },
-        // Toggle the settings menu
-        // Save the current image
-        Message::SaveImage => {
-            if let Some(image) = &appdata.image {
-                // Get the name and extension of the image from `ImageFormat` and construct the path
-                let name = &image.id;
-                let ext = image.format.extensions_str()[0];
-                let path = appdata.settings.image_save_path.join(format!("{name}.{ext}"));
+        Message::Copy(text) => {
+            if let Some(clipboard) = &mut appdata.clipboard {
+                let c = clipboard.set_text(text)
+                    .context("Failed to copy text");
 
-                let image_copy = image.clone();
-                return Task::perform(
-                    async move {
-                        debug!("Saving image as {:?}", path);
-                        // Enclose the operation inside tokio's blocking pool
-                        tokio::task::spawn_blocking(move || {
-                            fs::write(&path, &image_copy.bytes)
-                                .map(|_| path.to_string_lossy().into_owned()) // return the path
-                                .context("Failed to save image")
-                        })
-                        .await
-                        .context("Failed to save image")
-                    },
-                    |result| {
-                        match result.flatten() {
-                            Ok(path) => {
-                                let msg = format!("Saved image as {path}");
-                                Message::Notify(msg)
-                            },
-                            Err(err) => {
-                                error!(&err);
-                                Message::Notify(err.to_string())
-                            }
-                        }
-                    }
-                )
+                if let Err(err) = c {
+                    error!(&err);
+                    return Task::done(notify(err.to_string()));
+                }
+
+                return Task::done(notify("Text copied to clipboard"));
             }
-            Task::none()
-        }
+            else {
+                // Try to access the clipboard
+                let clipboard = Clipboard::new().context("Failed to access the clipboard");
+                match clipboard {
+                    Ok(val) => {
+                        // Try again
+                        appdata.clipboard = Some(val);
+                        return Task::done(Message::Copy(text));
+                    },
+                    Err(err) => {
+                        error!(&err);
+                        return Task::done(notify(err.to_string()));
+                    }
+                }
+            }
+        },
+
 
         Message::FetchKonachanTags => {
             if let Some(site) = appdata.current_site.clone() {
@@ -531,6 +657,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             Task::done(match result {
                 Ok(tags) => {
                     appdata.konachan_tags = Some(tags);
+                    debug!("Loaded tags.");
                     notify("Loaded tags from file")
                 },
                 Err(err) => {
@@ -568,38 +695,24 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                         .then_with(|| tag_b.count.cmp(&tag_a.count))
                 });
 
-                suggestions.truncate(10);
+                suggestions.truncate(6);
 
                 appdata.states.suggested_konachan_tags = suggestions;
             }
 
             Task::none()
         }
-
-        // Handle key presses
-        Message::KeyPressed(key, mods, physical) => {
-            //debug!("Key pressed: {:?}", key);
-
-            match physical {
-                key::Physical::Code(code) => {
-                    match code {
-                        Code::F1 => Task::done(Message::Interaction(Interaction::ToggleSettingsMenu)),
-                        Code::F2 => Task::done(Message::Interaction(Interaction::ToggleSiteSettingsMenu)),
-
-                        Code::ArrowUp => Task::done(Message::ChangeViewerScale(1)),
-                        Code::ArrowDown => Task::done(Message::ChangeViewerScale(-1)),
-                        Code::NumpadAdd => Task::done(Message::ChangeImageOpacity(0.1)),
-                        Code::NumpadSubtract => Task::done(Message::ChangeImageOpacity(-0.1)),
-
-                        Code::KeyC if mods == Modifiers::CTRL => Task::done(Message::CopyImage),
-                        Code::KeyR if mods == Modifiers::CTRL => Task::done(Message::FetchImage),
-
-                        _ => Task::none()
-                    }
-                },
-                _ => Task::none()
+        Message::AutocompleteTag(focused) => {
+            if focused && let Some(tags) = &appdata.konachan_tags && appdata.states.suggested_konachan_tags.len() > 0 {
+                let right_idx = appdata.states.suggested_konachan_tags[0].clone();
+                let right = tags[right_idx].clone();
+                appdata.states.konachan_user_tag = right.name;
+                return operation::move_cursor_to_end("tag_input");
             }
+
+            Task::none()
         }
+
 
         Message::SettingsMenuFocused(is_focused) => {
             appdata.states.settings_menu_focused = is_focused;
@@ -733,13 +846,23 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
 
                 Interaction::ToggleSettingsMenu => {
                     appdata.states.in_settings = !appdata.states.in_settings;
+                    appdata.states.in_site_settings = false;
                     appdata.states.site_dropdown_open = false;
+                    close_every_dropdown(appdata);
                     Task::none()
                 }
                 Interaction::ToggleSiteSettingsMenu => {
                     appdata.states.in_site_settings = !appdata.states.in_site_settings;
+                    appdata.states.in_settings = false;
                     appdata.states.site_dropdown_open = false;
+                    close_every_dropdown(appdata);
                     Task::none()
+                }
+                Interaction::ToggleTagEditorMenu => {
+                    appdata.states.in_tag_editor = !appdata.states.in_tag_editor;
+                    appdata.states.site_dropdown_open = false;
+                    close_every_dropdown(appdata);
+                    operation::focus("tag_input")
                 }
 
                 Interaction::ToggleAutoFetch => {
@@ -797,6 +920,10 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     appdata.settings.remove_image_while_fetching = !appdata.settings.remove_image_while_fetching;
                     Task::none()
                 }
+                Interaction::ToggleLoadTagsOnStartup => {
+                    appdata.settings.load_tags_on_startup = !appdata.settings.load_tags_on_startup;
+                    Task::none()
+                }
 
                 Interaction::ChooseRating(action) => {
                     match action {
@@ -811,6 +938,20 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     }
                     Task::none()
                 }
+                Interaction::ChooseKonachanRating(action) => {
+                    match action {
+                        DropdownAction::Toggle(open_state) => {
+                            close_every_dropdown(appdata);
+                            appdata.states.rating_dropdown_open = open_state;
+                        }
+                        DropdownAction::Select(chosen_value) => {
+                            appdata.states.rating_dropdown_open = false;
+                            appdata.settings.konachan_rating = chosen_value;
+                        }
+                    }
+                    Task::none()
+                }
+
                 Interaction::KonachanTagsInput(val) => {
                     if val.contains(" ") { return Task::none() }
 
@@ -864,12 +1005,22 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     appdata.states.konachan_editing_tag = Some(i);
                     appdata.states.konachan_user_tag = tag.clone();
 
-
                     // Focus the text input
                     Task::batch(vec![
-                        operation::focus("tag input"),
+                        operation::focus("tag_input"),
                         Task::done(Message::UpdateTagSuggestions(tag))
                     ])
+                }
+
+                Interaction::ImageHistoryHover(i) => {
+                    appdata.states.image_history_hover = i;
+                    Task::none()
+                }
+                Interaction::ImageHistoryHoverOff(i) => {
+                    if appdata.states.image_history_hover == i {
+                        appdata.states.image_history_hover = 0;
+                    }
+                    Task::none()
                 }
             }
         }

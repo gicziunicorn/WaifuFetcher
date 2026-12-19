@@ -75,6 +75,18 @@ pub fn bottom_bar(appdata: &AppData) -> Element<'_, Message> {
                 }
 
             )).size(14),
+
+
+            Space::new().width(20),
+
+
+            text(format!("Image dimensions: {}",
+                if let Some(image) = &appdata.image {
+                    format!("{}x{}", image.width, image.height)
+                } else {
+                    "-".to_string()
+                }
+            )).size(14),
         ]
         .width(Fill)
         .align_y(Alignment::Center)

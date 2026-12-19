@@ -38,14 +38,14 @@ use crate::gui::view;
 /// Image ratings
 #[derive(Debug, Clone, Default, Eq, Hash, EnumDisplay, EnumIter, PartialEq, Serialize, Deserialize)]
 #[strum(serialize_all = "lowercase")]
-pub enum Rating {
+pub enum CustomRating {
     #[default]
     Sfw,
     Nsfw,
     Both,
 }
 
-impl Rating {
+impl CustomRating {
     pub fn is_nsfw(&self) -> Option<bool> {
         match self {
             Self::Sfw => Some(false),
@@ -53,6 +53,15 @@ impl Rating {
             Self::Both => None,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, Eq, Hash, EnumDisplay, EnumIter, PartialEq, Serialize, Deserialize)]
+pub enum CustomKonachanRating {
+    #[default]
+    All,
+    Safe,
+    Questionable,
+    Explicit,
 }
 
 /// Struct for saving the tags with toml
@@ -82,12 +91,15 @@ pub fn notify(msg: impl ToString) -> Message {
 
 
 /// Information about the fetched image
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FetchedImage {
     pub id: String,
     pub bytes: Bytes,
     pub handle: Handle,
+    pub width: u32,
+    pub height: u32,
     pub format: ImageFormat,
+    pub thumbnail: Handle,
 }
 
 
@@ -121,6 +133,7 @@ pub struct States {
 
     pub in_settings: bool,
     pub in_site_settings: bool,
+    pub in_tag_editor: bool,
 
 
     pub konachan_user_tag: String,
@@ -130,6 +143,8 @@ pub struct States {
     pub konachan_tag_list_hovered_index: usize,
     pub konachan_editing_tag: Option<usize>,
 
+    /// 0 is none
+    pub image_history_hover: usize,
 
     pub site_dropdown_open: bool,
     pub category_dropdown_open: bool,
@@ -152,11 +167,14 @@ impl Default for States {
 
             in_settings: false,
             in_site_settings: false,
+            in_tag_editor: false,
 
             konachan_user_tag: String::new(),
             suggested_konachan_tags: Vec::new(),
             konachan_tag_list_hovered_index: 0,
             konachan_editing_tag: None,
+
+            image_history_hover: 0,
 
             site_dropdown_open: false,
             category_dropdown_open: false,
@@ -187,8 +205,11 @@ pub struct Settings {
     pub fetch_on_site_change: bool,
     pub remove_image_while_fetching: bool,
 
-    pub rating: Rating,
+    pub rating: CustomRating,
+    pub konachan_rating: CustomKonachanRating,
+
     pub konachan_user_tags: Vec<String>,
+    pub load_tags_on_startup: bool,
 
     //-- Auto fetch --
     pub auto_fetch: bool,
@@ -222,8 +243,11 @@ impl Default for Settings {
             fetch_on_site_change: false,
             remove_image_while_fetching: true,
 
-            rating: Rating::default(),
+            rating: CustomRating::default(),
+            konachan_rating: CustomKonachanRating::All,
+
             konachan_user_tags: Vec::new(),
+            load_tags_on_startup: false,
 
             auto_fetch: false,
             auto_fetch_interval: 5000,
@@ -252,6 +276,8 @@ pub struct AppData {
     pub settings: Settings,
     pub states: States,
 
+    pub image_history: Vec<FetchedImage>,
+
     pub local_config_dir: Option<PathBuf>,
     pub local_data_dir: Option<PathBuf>,
 
@@ -272,6 +298,8 @@ impl Default for AppData {
             tags: "",
             settings: Settings::default(),
             states: States::default(),
+
+            image_history: Vec::new(),
 
             local_config_dir: None,
             local_data_dir: None,
@@ -379,11 +407,24 @@ impl App {
 
         let starting_site = settings.current_site.map(|s| s.site(fetcher.clone()));
 
-        // Decide the startup task (whether to fetch or not)
-        let startup_task = match settings.fetch_on_startup {
+
+
+        // Decide the startup tasks
+        let fetch_on_startup = match settings.fetch_on_startup {
             true => Task::done(Message::FetchImage),
             false => Task::none()
         };
+
+        let load_tags_on_startup = match settings.load_tags_on_startup {
+            true => Task::done(Message::LoadKonachanTagsFromFile),
+            false => Task::none()
+        };
+
+        let startup_task = Task::batch(vec![
+            fetch_on_startup,
+            load_tags_on_startup,
+        ]);
+
 
         let mut appdata = AppData {
             settings,

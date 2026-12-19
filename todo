@@ -10,6 +10,8 @@ name ideas: WaifuFetcher, WaifuFetchr, waifudl
         - improve shortcuts
         - make websites openable in a browser in the sources section in settings
         - notify the users about errors happening in App::new()
+        - add tooltips
+        - show image tags
 
     code:
         - group toggle actions in Message (kinda done? -> Interaction)
